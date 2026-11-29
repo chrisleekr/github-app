@@ -10,7 +10,7 @@
 # enforces this in CI.
 
 # --- SHARED-BASE-BEGIN ---
-FROM oven/bun:1.4.4 AS base
+FROM oven/bun:1.4.5 AS base
 WORKDIR /app
 
 # Node.js required by Claude Code CLI; git required for repo checkout.
