@@ -113,7 +113,11 @@ void mock.module("../../../src/db/queries/conversation-store", () => ({
 // `chrisleekr` for the sender (which is what the sibling config-check branch
 // checks), so both branches of one delivery run and the claim keys can be
 // asserted not to collide.
-const testConfig: { allowedOwners: string[]; autoReviewUsers?: string[] } = {
+const testConfig: {
+  allowedOwners: string[];
+  autoReviewUsers?: string[];
+  githubPersonalAccessToken?: string;
+} = {
   allowedOwners: ["acme", "chrisleekr"],
   autoReviewUsers: ["chrisleekr"],
 };
@@ -127,6 +131,10 @@ void mock.module("../../../src/config", () => ({
     get autoReviewUsers() {
       return testConfig.autoReviewUsers;
     },
+    get githubPersonalAccessToken() {
+      return testConfig.githubPersonalAccessToken;
+    },
+    botAppLogin: "chrisleekr-bot[bot]",
     logLevel: "silent",
     nodeEnv: "test",
   },
@@ -136,9 +144,10 @@ const { handlePullRequest } = await import("../../../src/webhook/events/pull-req
 
 const HEAD_SHA = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
 
-const fakeOctokit = {
-  rest: { repos: { getCommit: () => Promise.resolve({ data: { author: { login: "someone" } } }) } },
-} as unknown as Octokit;
+const mockGetCommit = mock((..._a: unknown[]) =>
+  Promise.resolve({ data: { author: { login: "someone" } } }),
+);
+const fakeOctokit = { rest: { repos: { getCommit: mockGetCommit } } } as unknown as Octokit;
 
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -184,6 +193,8 @@ describe("auto-review on pull_request.synchronize", () => {
     claimed.clear();
     testConfig.allowedOwners = ["acme", "chrisleekr"];
     testConfig.autoReviewUsers = ["chrisleekr"];
+    testConfig.githubPersonalAccessToken = undefined;
+    mockGetCommit.mockClear();
     repoAuto = true;
     selfPush = false;
     shipActive = false;
@@ -224,6 +235,40 @@ describe("auto-review on pull_request.synchronize", () => {
     selfPush = true;
     await fire(syncPayload("chrisleekr-bot[bot]"));
     expect(mockFireReactor.mock.calls[1]?.[0]).toMatchObject({ is_self_push: true });
+  });
+
+  describe("reactor is_self_push commit-author check in PAT mode", () => {
+    beforeEach(() => {
+      mockFireReactor.mockClear();
+      selfPush = true;
+    });
+
+    it("App mode: bot sender is a self push without reading the commit", async () => {
+      await fire(syncPayload("chrisleekr-bot[bot]"));
+      expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: true });
+      expect(mockGetCommit).not.toHaveBeenCalled();
+    });
+
+    it("PAT mode: PAT-owner sender with a bot-authored head commit is a self push", async () => {
+      testConfig.githubPersonalAccessToken = "pat";
+      mockGetCommit.mockResolvedValueOnce({ data: { author: { login: "chrisleekr-bot[bot]" } } });
+      await fire(syncPayload());
+      expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: true });
+    });
+
+    it("PAT mode: PAT-owner sender with a human-authored head commit is not a self push", async () => {
+      testConfig.githubPersonalAccessToken = "pat";
+      mockGetCommit.mockResolvedValueOnce({ data: { author: { login: "chrisleekr" } } });
+      await fire(syncPayload());
+      expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: false });
+    });
+
+    it("PAT mode: a getCommit failure is not a self push", async () => {
+      testConfig.githubPersonalAccessToken = "pat";
+      mockGetCommit.mockRejectedValueOnce(new Error("boom"));
+      await fire(syncPayload());
+      expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: false });
+    });
   });
 
   it("does nothing when AUTO_REVIEW_USERS is unset", async () => {
