@@ -6,7 +6,7 @@ import { clearInFlightByJobId } from "../db/queries/scheduled-actions-store";
 import { logger } from "../logger";
 import { loadRepoPolicy, toAgentPolicy } from "../repo-config/effective";
 import { observableOctokit } from "../utils/octokit-observability";
-import { mintInstallationToken } from "./installation-token";
+import { mintInstallationToken, revokeInstallationTokenValue } from "./installation-token";
 import { DAEMON_HEARTBEAT_LOG_EVENTS, DISPATCHER_LOG_EVENTS } from "./log-fields";
 import type {
   loadReviewLearnings as LoadReviewLearningsFn,
@@ -64,6 +64,7 @@ import {
   refreshDaemonTtl,
   registerDaemon,
 } from "./daemon-registry";
+import { forkCheckViaApp, forkTokenPermissions, isForkContext, isForkPullRequest } from "./fork-pr";
 import {
   failDisconnectedDaemon,
   getExecutionState,
@@ -88,6 +89,16 @@ import { sendError, type WsConnectionData } from "./ws-connection";
 const connections = new Map<string, ServerWebSocket<WsConnectionData>>();
 const daemonInfoMap = new Map<string, DaemonInfo>();
 const heartbeatTimers = new Map<string, HeartbeatState>();
+// Why: narrowed fork tokens are single-use, so they are revoked on job result, accept failure, or owner disconnect.
+const forkTokensByOffer = new Map<string, { token: string; daemonId: string }>();
+
+// Why: one place drops the map entry and revokes, so no exit path can leak a live token.
+function revokeForkToken(offerId: string, daemonId: string): void {
+  const entry = forkTokensByOffer.get(offerId);
+  if (entry === undefined) return;
+  forkTokensByOffer.delete(offerId);
+  void revokeInstallationTokenValue(entry.token, logger, { offerId, daemonId });
+}
 const disconnectCleanups = new Set<Promise<void>>();
 const disconnectCleanupsByDaemon = new Map<string, Promise<void>>();
 const registrationTransitionsByDaemon = new Map<string, Promise<void>>();
@@ -220,6 +231,15 @@ function startDisconnectNotifications(daemonId: string, workflowRunIds: readonly
  * `startDisconnectNotifications`.
  */
 async function cleanupAfterDisconnect(daemonId: string): Promise<void> {
+  // Why: a daemon that vanished before job:result never triggers handleResult, so its fork tokens would stay live.
+  try {
+    for (const [offerId, entry] of [...forkTokensByOffer]) {
+      if (entry.daemonId === daemonId) revokeForkToken(offerId, daemonId);
+    }
+  } catch (err) {
+    logger.error({ err, daemonId }, "Failed to revoke fork tokens after daemon disconnect");
+  }
+
   try {
     const failed = await failDisconnectedDaemon(daemonId);
     startDisconnectNotifications(daemonId, failed.workflowRunIds);
@@ -983,9 +1003,28 @@ async function handleAccept(
     // job:payload so the daemon's child logger can emit it (#177). Stays
     // undefined in PAT mode (no per-installation bucket to triage).
     let installationId: number | undefined;
+    // Set for PR targets only, shipped so the daemon applies its fork lockdown.
+    let isFork: boolean | undefined;
     if (config.githubPersonalAccessToken !== undefined) {
       token = config.githubPersonalAccessToken;
       acceptOctokit = new Octokit({ auth: token });
+      if (contextJson["isPR"] === true) {
+        isFork = await isForkContext(acceptOctokit, { ...contextJson, owner, repo });
+        // A PAT cannot be narrowed, so a fork run would hold contents:write.
+        if (isFork) {
+          logger.warn(
+            { offerId, daemonId, deliveryId: offer.deliveryId, owner, repo },
+            "Refusing fork PR run in PAT mode",
+          );
+          await markExecutionFailed(
+            offer.deliveryId,
+            "Fork pull requests are not supported with GITHUB_PERSONAL_ACCESS_TOKEN",
+          );
+          await decrementDaemonActiveJobs(daemonId);
+          decrementActiveCount();
+          return;
+        }
+      }
     } else {
       const app = getOrCreateApp();
       const { data: installation } = await app.octokit.rest.apps.getRepoInstallation({
@@ -993,12 +1032,45 @@ async function handleAccept(
         repo,
       });
       installationId = installation.id;
-      ({ octokit: acceptOctokit, token } = await mintInstallationToken({
-        app,
-        installationId: installation.id,
-        via: "handleAccept",
-        log: logger,
-      }));
+      if (contextJson["isPR"] === true) {
+        isFork = await isForkContext(await app.getInstallationOctokit(installation.id), {
+          ...contextJson,
+          owner,
+          repo,
+        });
+      }
+      // Why: with no allowlist every sender gate passes, so a hostile fork author could trigger runs.
+      if (isFork === true && config.allowedOwners === undefined) {
+        logger.warn(
+          { offerId, daemonId, deliveryId: offer.deliveryId, owner, repo },
+          "Refusing fork PR run without ALLOWED_OWNERS",
+        );
+        await markExecutionFailed(
+          offer.deliveryId,
+          "Fork pull requests require ALLOWED_OWNERS to be set",
+        );
+        await decrementDaemonActiveJobs(daemonId);
+        decrementActiveCount();
+        return;
+      }
+      // Fresh single-repo token for forks. The cached installation-wide token is shared, so it is never revoked here.
+      ({ octokit: acceptOctokit, token } =
+        isFork === true
+          ? await mintInstallationToken({
+              app,
+              installationId: installation.id,
+              repositoryName: repo,
+              permissions: forkTokenPermissions(installation.permissions),
+              via: "handleAccept",
+              log: logger,
+            })
+          : await mintInstallationToken({
+              app,
+              installationId: installation.id,
+              via: "handleAccept",
+              log: logger,
+            }));
+      if (isFork === true) forkTokensByOffer.set(offerId, { token, daemonId });
     }
 
     // Gate 2: resolve `.github-app.yaml` into the agent knobs shipped with
@@ -1081,13 +1153,14 @@ async function handleAccept(
       deliveryId: offer.deliveryId,
       installationToken: token,
       ...(installationId !== undefined ? { installationId } : {}),
-      contextJson,
+      contextJson: isFork === undefined ? contextJson : { ...contextJson, isFork },
       ...(maxTurns !== undefined ? { maxTurns } : {}),
       allowedTools: resolveAllowedTools(
         ctxForTools as Parameters<typeof resolveAllowedTools>[0],
         daemonInfo?.capabilities,
       ),
-      envVars,
+      // Why: fork agents are prompt-injectable and must not receive repo secrets.
+      envVars: isFork === true ? {} : envVars,
       memory,
       ...(reviewLearnings.length > 0
         ? {
@@ -1108,6 +1181,7 @@ async function handleAccept(
     });
   } catch (err) {
     logger.error({ err, offerId, daemonId }, "Failed to mint installation token for job");
+    revokeForkToken(offerId, daemonId);
     await markExecutionFailed(offer.deliveryId, "Failed to mint installation token");
     await decrementDaemonActiveJobs(daemonId);
     decrementActiveCount();
@@ -1457,6 +1531,17 @@ async function handleResult(
   msg: Extract<DaemonMessage, { type: "job:result" }>,
 ): Promise<void> {
   const offerId = msg.id;
+  const forkEntry = forkTokensByOffer.get(offerId);
+  if (forkEntry !== undefined) {
+    if (forkEntry.daemonId === daemonId) {
+      revokeForkToken(offerId, daemonId);
+    } else {
+      logger.warn(
+        { offerId, daemonId, ownerDaemonId: forkEntry.daemonId },
+        "job:result for a fork offer from a daemon that did not accept it, token kept",
+      );
+    }
+  }
   const actualDeliveryId = await resolveDeliveryId(offerId, daemonId, msg.payload.deliveryId);
 
   // Decrement active jobs (daemon-side Valkey counter + webhook concurrency counter)
@@ -1509,6 +1594,11 @@ async function handleResult(
     try {
       await persistRepoKnowledge({
         deliveryId: actualDeliveryId,
+        forkCheck:
+          config.githubPersonalAccessToken !== undefined
+            ? (target) =>
+                isForkPullRequest(new Octokit({ auth: config.githubPersonalAccessToken }), target)
+            : forkCheckViaApp(getOrCreateApp),
         daemonActions: {
           learnings: learnings ?? [],
           deletions: deletions ?? [],

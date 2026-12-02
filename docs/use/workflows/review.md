@@ -62,7 +62,7 @@ The agent must still post a top-level review body listing exactly what was check
 
 ## Branch refresh
 
-If the PR head is behind base **and** the branch is not on a fork, the agent rebases onto base, resolves conflicts honestly (reads the surrounding code, runs typecheck and tests, never blindly takes ours/theirs), and force-pushes with `--force-with-lease`. Fork PRs get a comment asking the contributor to rebase, then the review proceeds against the stale head with affected findings flagged.
+If the PR head is behind base **and** the branch is not on a fork, the agent rebases onto base, resolves conflicts honestly (reads the surrounding code, runs typecheck and tests, never blindly takes ours/theirs), and force-pushes with `--force-with-lease`. Fork PRs are reviewed against the stale head with affected findings flagged, and the final report asks the contributor to rebase. Fork reviews read code and the API diff and do not run tests.
 
 ## Outputs
 

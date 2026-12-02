@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -29,15 +29,19 @@ import {
 import { buildPrompt, buildPromptParts, resolveAllowedTools } from "./prompt-builder";
 import { createTrackingComment, finalizeTrackingComment } from "./tracking-comment";
 
+// Lives in the daemon-owned artifacts dir: a file at the same name inside the
+// checkout is attacker-controllable and must never be read back.
+const DAEMON_ACTIONS_FILE = ".daemon-actions.json";
+
 type DaemonActionsResult = NonNullable<ExecutionResult["daemonActions"]>;
 
-/** Read .daemon-actions.json written by the repo-memory MCP server during execution. */
+/** Read the actions file written by the repo-memory MCP server during execution. */
 function readDaemonActionsFile(
-  workDir: string,
+  artifactsDir: string,
   log: { info: (obj: object, msg: string) => void; warn: (obj: object, msg: string) => void },
 ): DaemonActionsResult {
   try {
-    const actionsPath = join(workDir, ".daemon-actions.json");
+    const actionsPath = join(artifactsDir, DAEMON_ACTIONS_FILE);
     const exists = existsSync(actionsPath); // eslint-disable-line security/detect-non-literal-fs-filename
     log.info({ actionsPath, exists }, "Checking for daemon actions file");
     if (exists) {
@@ -125,7 +129,10 @@ async function readCapturedFiles(
   const captured: Record<string, string> = {};
   for (const name of basenames) {
     try {
-      const content = await readFile(join(artifactsDir, name), "utf-8");
+      const file = join(artifactsDir, name);
+      // Regular files only: a symlink would make the daemon read an arbitrary path.
+      if (!lstatSync(file).isFile()) continue; // eslint-disable-line security/detect-non-literal-fs-filename
+      const content = await readFile(file, "utf-8");
       if (content.trim().length > 0) captured[name] = content;
     } catch {
       // Missing file is expected when the agent declines to write it.
@@ -438,6 +445,8 @@ export async function runPipeline(
       ...ctx,
       headBranch: data.headBranch ?? ctx.headBranch ?? ctx.defaultBranch,
       baseBranch: data.baseBranch ?? ctx.baseBranch ?? ctx.defaultBranch,
+      // Fail closed: unknown counts as fork. Non-PRs never are.
+      ...(ctx.isPR ? { isFork: ctx.isFork === true || data.isFork !== false } : {}),
       // No review-only gate here, unlike reviewLearnings below. Two upstream
       // layers already own it: the schema only accepts `instructions` under
       // `workflows.review`, and `stripInstructionsUnlessReview` drops it at
@@ -530,7 +539,15 @@ export async function runPipeline(
     try {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- artifactsDir is a daemon-owned temp path derived from workDir
       mkdirSync(artifactsDir, { recursive: true });
-      writeEnvFile(workDir, enrichedCtx.envVars, enrichedCtx.log);
+      // Explicit even though the dir is fresh: a pre-existing file or symlink
+      // under a capture name must not be read back as the agent's report.
+      for (const name of [DAEMON_ACTIONS_FILE, ...(overrides.captureFiles ?? [])]) {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- daemon-owned artifactsDir plus a handler-supplied file name
+        await rm(join(artifactsDir, name), { force: true });
+      }
+      const isFork = enrichedCtx.isPR && enrichedCtx.isFork === true;
+      // Why: the fork agent can Read the checkout, so repo secrets must not land in it.
+      if (!isFork) writeEnvFile(workDir, enrichedCtx.envVars, enrichedCtx.log);
 
       // Default the github-state MCP server ON for PRs only, most of its
       // tools require a pr_number, and on issue contexts the agent would
@@ -547,7 +564,7 @@ export async function runPipeline(
           // with `installationToken` above, which is the PAT when one is set, so
           // their writes carry the PAT owner's login rather than the App bot's.
           ...(selfLogin !== null ? { selfLogin } : {}),
-          workDir,
+          actionsFile: join(artifactsDir, DAEMON_ACTIONS_FILE),
           ...(enrichedCtx.repoMemory !== undefined ? { repoMemory: enrichedCtx.repoMemory } : {}),
           ...(enrichedCtx.reviewLearnings !== undefined
             ? { reviewLearnings: enrichedCtx.reviewLearnings }
@@ -600,7 +617,11 @@ export async function runPipeline(
               mcpServers,
               workDir,
               artifactsDir,
-              installationToken,
+              ...(overrides.captureFiles !== undefined
+                ? { captureFiles: overrides.captureFiles }
+                : {}),
+              // No token in the agent env on forks; MCP servers keep theirs.
+              ...(isFork ? {} : { installationToken }),
               ...appliedPolicy.options,
               ...(promptParts !== undefined ? { promptParts } : {}),
             }),
@@ -657,7 +678,9 @@ export async function runPipeline(
         "Request processing completed",
       );
 
-      const daemonActions = readDaemonActionsFile(workDir, enrichedCtx.log);
+      const daemonActions: DaemonActionsResult = isFork
+        ? { learnings: [], deletions: [] }
+        : readDaemonActionsFile(artifactsDir, enrichedCtx.log);
       const capturedFiles = await readCapturedFiles(
         artifactsDir,
         overrides.captureFiles,

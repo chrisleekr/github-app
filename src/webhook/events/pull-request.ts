@@ -156,6 +156,15 @@ export function handlePullRequestConfigCheck(
     ...(payload.installation !== undefined ? { installationId: payload.installation.id } : {}),
   });
 
+  const ownerAuth = isOwnerAllowed(owner, log);
+  if (!ownerAuth.allowed) {
+    log.info(
+      { reason: ownerAuth.reason },
+      "pull_request config check: repository owner not in ALLOWED_OWNERS",
+    );
+    return;
+  }
+
   const auth = isOwnerAllowed(senderLogin, log);
   if (!auth.allowed) {
     log.info({ reason: auth.reason }, "pull_request config check: sender not in ALLOWED_OWNERS");
@@ -187,14 +196,37 @@ export function handlePullRequestConfigCheck(
 }
 
 /**
- * Resolve the actual commit author for the new head SHA before firing
- * the reactor. `payload.sender.login` is the webhook actor, not the
- * commit author: for cherry-picks, rebases, or push-on-behalf-of
- * automation those differ, and the foreign-push detector downstream
- * needs the real author to avoid both false positives (bot pushes
- * surfaced as foreign) and false negatives (human pushes hidden behind
- * a bot sender). This mirrors the lifecycle-commands.ts pattern that
- * also calls `repos.getCommit` for the same reason.
+ * App mode: the sender is the bot or it is not. PAT mode: the pusher is the PAT
+ * owner for bot and manual pushes alike, so the sender cannot separate them and
+ * the head commit author is the remaining signal. It is forgeable, but only by
+ * someone who can already push. A lookup failure answers "not a self push",
+ * which fails toward human_took_over.
+ */
+async function isBotPush(
+  octokit: Octokit,
+  payload: PullRequestEvent & { action: "synchronize" },
+): Promise<boolean> {
+  if (!(await isSelfPush(payload.sender, logger))) return false;
+  if (config.githubPersonalAccessToken === undefined) return true;
+  try {
+    const { data: commit } = await octokit.rest.repos.getCommit({
+      owner: payload.repository.owner.login,
+      repo: payload.repository.name,
+      ref: payload.pull_request.head.sha,
+    });
+    return (commit.author?.login ?? commit.committer?.login) === config.botAppLogin;
+  } catch (err) {
+    logger.warn(
+      { err, event: "ship.self_push_commit_lookup_failed" },
+      "could not read head commit author; treating push as human",
+    );
+    return false;
+  }
+}
+
+/**
+ * Tell the ship reactor whether the bot made this push, from `payload.sender`
+ * (the authenticated pusher) plus the commit author in PAT mode only.
  */
 function handlePullRequestSynchronize(
   octokit: Octokit,
@@ -207,19 +239,8 @@ function handlePullRequestSynchronize(
   const repo = payload.repository.name;
   const prNumber = payload.pull_request.number;
   const headSha = payload.pull_request.head.sha;
-  const senderFallback = payload.sender.login;
 
   void (async (): Promise<void> => {
-    let authorLogin: string = senderFallback;
-    try {
-      const { data: commit } = await octokit.rest.repos.getCommit({ owner, repo, ref: headSha });
-      authorLogin = commit.author?.login ?? commit.committer?.login ?? senderFallback;
-    } catch (err) {
-      logger.warn(
-        { err, deliveryId, owner, repo, prNumber, headSha },
-        "pull_request.synchronize: repos.getCommit failed; falling back to sender.login",
-      );
-    }
     fireReactor({
       type: "pull_request.synchronize",
       installation_id: installationId,
@@ -227,7 +248,7 @@ function handlePullRequestSynchronize(
       repo,
       pr_number: prNumber,
       head_sha: headSha,
-      head_author_login: authorLogin,
+      is_self_push: await isBotPush(octokit, payload),
     });
 
     // `.catch`, not a bare await: this IIFE is fire-and-forget, and
@@ -287,11 +308,9 @@ async function maybeAutoReview(
   const normalized = senderLogin.toLowerCase();
   if (!allowlist.some((u) => u.toLowerCase() === normalized)) return;
 
-  // `checkoutRepo` clones the BASE repo and asks for the PR's head *branch name*
-  // (`src/core/checkout.ts`), so a fork ref either fails to clone or, worse,
-  // silently resolves to a same-named branch in the base repo and reviews the
-  // wrong tree. Nobody asked for this run, so skip rather than guess. Matches
-  // the fork test in `src/workflows/handlers/branch-refresh.ts`.
+  // Nobody asked for this run and the head is fork-controlled code, so it needs
+  // an explicit trigger (`bot:review` label or mention). Matches the fork test
+  // in `src/workflows/handlers/branch-refresh.ts`.
   if (payload.pull_request.head.repo?.full_name !== payload.repository.full_name) {
     log.info({ event: "auto_review.skipped_fork_pr" }, "auto-review: head is on a fork");
     return;
@@ -402,6 +421,15 @@ function handlePullRequestLabeled(
     // installation, but stay undefined-safe.
     ...(payload.installation !== undefined ? { installationId: payload.installation.id } : {}),
   });
+
+  const ownerAuth = isOwnerAllowed(payload.repository.owner.login, log);
+  if (!ownerAuth.allowed) {
+    log.info(
+      { reason: ownerAuth.reason },
+      "pull_request.labeled: repository owner not in ALLOWED_OWNERS, dropped",
+    );
+    return;
+  }
 
   const auth = isOwnerAllowed(senderLogin, log);
   if (!auth.allowed) {

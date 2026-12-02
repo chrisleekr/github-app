@@ -986,3 +986,26 @@ describe("buildPromptParts: review.path_filters exclusion instruction", () => {
     expect(buildPrompt(ctx, makePrData(), 1)).toContain("**/__snapshots__/**");
   });
 });
+
+describe("fork PR prompt", () => {
+  it.each([
+    ["buildPrompt", (c: Parameters<typeof buildPrompt>[0], d: FetchedData) => buildPrompt(c, d, 1)],
+    [
+      "buildPromptParts",
+      (c: Parameters<typeof buildPrompt>[0], d: FetchedData) =>
+        buildPromptParts(c, d, 1).userMessage,
+    ],
+  ])("%s states the fork restrictions and drops the git diff hints", (_name, build) => {
+    const data = makePrData({ baseBranch: "develop" });
+    const fork = build(makeBotContext({ isPR: true, isFork: true }), data);
+
+    expect(fork).toContain("FORK PR");
+    expect(fork).toContain("mcp__github_state__get_pr_diff");
+    expect(fork).not.toContain("git diff origin/");
+    expect(fork).not.toContain("Bash(git diff)");
+
+    const same = build(makeBotContext({ isPR: true, isFork: false }), data);
+    expect(same).not.toContain("FORK PR");
+    expect(same).toContain("git diff origin/develop...HEAD");
+  });
+});

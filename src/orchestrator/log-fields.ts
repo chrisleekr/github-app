@@ -192,6 +192,9 @@ export const GithubAppTokenMintLogSchema = z.discriminatedUnion("event", [
       via: tokenMintVia,
       cache_hit: z.boolean(),
       duration_ms: z.number().int().nonnegative(),
+      // Present only on a narrowed fork-run mint. Keys only, never values or the token.
+      fork_pr: z.literal(true).optional(),
+      scoped_permissions: z.array(z.string()).optional(),
     })
     .strict(),
   z

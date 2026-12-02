@@ -131,10 +131,29 @@ const mockAuth = mock(() => Promise.resolve({ token: "ghs_fake_token" }));
  */
 let repoConfigYaml: string | null = null;
 
+/** Head repo served by `pulls.get` on the accept-path octokit. */
+let prHeadRepo: { full_name: string } | null = { full_name: "test-owner/test-repo" };
+const mockCreateInstallationAccessToken = mock(() =>
+  Promise.resolve({ data: { token: "ghs_fork_scoped", expires_at: "2099-01-01T00:00:00Z" } }),
+);
+
+// Counts fork-token revocations: the real revoke path calls `octokit.request("DELETE /installation/token")`.
+const mockOctokitRequest = mock(() => Promise.resolve({}));
+
 function makeAcceptOctokit(): unknown {
   return {
     auth: mockAuth,
     rest: {
+      pulls: {
+        get: mock(() =>
+          Promise.resolve({
+            data: {
+              head: { repo: prHeadRepo },
+              base: { repo: { full_name: "test-owner/test-repo" } },
+            },
+          }),
+        ),
+      },
       repos: {
         getContent: mock(() => {
           if (repoConfigYaml === null) {
@@ -161,7 +180,12 @@ const mockGetInstallationOctokit = mock(() => Promise.resolve(makeAcceptOctokit(
 void mock.module("octokit", () => ({
   App: class MockApp {
     octokit = {
-      rest: { apps: { getRepoInstallation: mockGetRepoInstallation } },
+      rest: {
+        apps: {
+          getRepoInstallation: mockGetRepoInstallation,
+          createInstallationAccessToken: mockCreateInstallationAccessToken,
+        },
+      },
       // `mintInstallationToken` installs a before-hook to detect a cache-miss
       // network mint, then removes it in a finally.
       hook: { before: mock(() => {}), remove: mock(() => {}) },
@@ -174,6 +198,8 @@ void mock.module("octokit", () => ({
   // shape so the import resolves under bun's mock.module.
   Octokit: class MockOctokit {
     constructor(public options: unknown) {}
+    rest = (makeAcceptOctokit() as { rest: unknown }).rest;
+    request = mockOctokitRequest;
     // Real octokit `Octokit` exposes a static `plugin`; observableOctokit()
     // (#170) calls it. Return the class so `new App({ Octokit })` stays valid.
     static plugin() {
@@ -184,7 +210,15 @@ void mock.module("octokit", () => ({
 
 // db
 const mockDbQuery = mock((): unknown[] => [
-  { context_json: { owner: "test-owner", repo: "test-repo", isPR: true, labels: [] } },
+  {
+    context_json: {
+      owner: "test-owner",
+      repo: "test-repo",
+      isPR: true,
+      entityNumber: 1,
+      labels: [],
+    },
+  },
 ]);
 const fakeDb = Object.assign(
   (_strings: TemplateStringsArray, ..._values: unknown[]) => Promise.resolve(mockDbQuery()),
@@ -210,7 +244,7 @@ void mock.module("../../src/orchestrator/valkey", () => ({
 }));
 
 // repo-knowledge
-const mockGetRepoEnvVars = mock(() => Promise.resolve({}));
+const mockGetRepoEnvVars = mock((): Promise<Record<string, string>> => Promise.resolve({}));
 const mockGetRepoMemory = mock(
   (): Promise<{ id: string; category: string; content: string; pinned: boolean }[]> =>
     Promise.resolve([]),
@@ -408,6 +442,8 @@ function resetAllMocks(): void {
     mockGetRepoInstallation,
     mockAuth,
     mockGetInstallationOctokit,
+    mockCreateInstallationAccessToken,
+    mockOctokitRequest,
   ]) {
     m.mockClear();
   }
@@ -443,13 +479,22 @@ function resetAllMocks(): void {
   mockGetDaemonActiveJobs.mockImplementation(() => Promise.resolve(0));
   mockRequeueJob.mockImplementation(() => Promise.resolve(true));
   mockDbQuery.mockImplementation(() => [
-    { context_json: { owner: "test-owner", repo: "test-repo", isPR: true, labels: [] } },
+    {
+      context_json: {
+        owner: "test-owner",
+        repo: "test-repo",
+        isPR: true,
+        entityNumber: 1,
+        labels: [],
+      },
+    },
   ]);
   mockGetDb.mockImplementation(() => fakeDb);
   mockRequireDb.mockImplementation(() => fakeDb);
   mockGetRepoInstallation.mockImplementation(() => Promise.resolve({ data: { id: 123 } }));
   mockAuth.mockImplementation(() => Promise.resolve({ token: "ghs_fake_token" }));
   repoConfigYaml = null;
+  prHeadRepo = { full_name: "test-owner/test-repo" };
   mockGetInstallationOctokit.mockImplementation(() => Promise.resolve(makeAcceptOctokit()));
   mockSaveRepoLearnings.mockImplementation(() => Promise.resolve(0));
   mockDeleteRepoMemories.mockImplementation(() => Promise.resolve(0));
@@ -1749,16 +1794,20 @@ describe("handleDaemonMessage - job:accept resolves the per-repo policy", () => 
     defaultMaxTurns?: number | undefined;
     agentTimeoutMs: number;
     reviewLearningsEnabled: boolean;
+    githubPersonalAccessToken?: string | undefined;
+    allowedOwners?: string[] | undefined;
   }
   const saved = {
     agentMaxTurns: config.agentMaxTurns,
     defaultMaxTurns: config.defaultMaxTurns,
     agentTimeoutMs: config.agentTimeoutMs,
     reviewLearningsEnabled: config.reviewLearningsEnabled,
+    allowedOwners: config.allowedOwners,
   };
 
   beforeEach(() => {
     __resetRepoConfigCaches();
+    (config as MutableConfig).allowedOwners = ["test-owner"];
     // Ceilings are pinned so the clamp is observable: both turn knobs are
     // unset in the test env, which would make every clamp a no-op.
     (config as MutableConfig).agentMaxTurns = 100;
@@ -1774,6 +1823,7 @@ describe("handleDaemonMessage - job:accept resolves the per-repo policy", () => 
     (config as MutableConfig).defaultMaxTurns = saved.defaultMaxTurns;
     (config as MutableConfig).agentTimeoutMs = saved.agentTimeoutMs;
     (config as MutableConfig).reviewLearningsEnabled = saved.reviewLearningsEnabled;
+    (config as MutableConfig).allowedOwners = saved.allowedOwners;
   });
 
   /** Dispatch and accept one shared-daemon job, then return its payload. */
@@ -1820,6 +1870,192 @@ describe("handleDaemonMessage - job:accept resolves the per-repo policy", () => 
     if (payloadCall === undefined) throw new Error("Expected a job:payload message");
     return (JSON.parse(payloadCall[0] as string) as { payload: Record<string, unknown> }).payload;
   }
+
+  it("fork PR accept ships a narrowed single-repo token and isFork for a fork PR", async () => {
+    prHeadRepo = { full_name: "attacker/test-repo" };
+    mockGetRepoInstallation.mockImplementation(() =>
+      Promise.resolve({
+        data: {
+          id: 123,
+          permissions: { contents: "write", metadata: "read", workflows: "write" },
+        },
+      }),
+    );
+
+    mockGetRepoEnvVars.mockImplementationOnce(() => Promise.resolve({ SECRET: "x" }));
+    const payload = await acceptAndReadPayload("daemon-fork");
+    expect(payload.envVars).toBeUndefined();
+
+    expect(mockCreateInstallationAccessToken).toHaveBeenCalledWith({
+      installation_id: 123,
+      repositories: ["test-repo"],
+      permissions: { contents: "read", metadata: "read" },
+    });
+    expect(payload.installationToken).toBe("ghs_fork_scoped");
+    expect((payload.context as Record<string, unknown>).isFork).toBe(true);
+  });
+
+  /** Dispatch and accept one fork PR offer, leaving the minted fork token live. */
+  async function acceptForkOffer(
+    daemonId: string,
+  ): Promise<{ ws: ReturnType<typeof makeFakeWs>; offerId: string }> {
+    prHeadRepo = { full_name: "attacker/test-repo" };
+    mockGetRepoInstallation.mockImplementation(() =>
+      Promise.resolve({
+        data: { id: 123, permissions: { contents: "write", metadata: "read" } },
+      }),
+    );
+    const ws = makeFakeWs();
+    await registerDaemon(ws, daemonId);
+    const { dispatchJob: realDispatch } = await import("../../src/orchestrator/job-dispatcher");
+    mockGetActiveDaemons.mockImplementation(() => Promise.resolve([daemonId]));
+    await realDispatch({
+      kind: "legacy" as const,
+      deliveryId: `del-${daemonId}`,
+      repoOwner: "test-owner",
+      repoName: "test-repo",
+      entityNumber: 1,
+      isPR: true,
+      eventName: "issue_comment",
+      triggerUsername: "user1",
+      labels: [],
+      triggerBodyPreview: "",
+      enqueuedAt: Date.now(),
+      retryCount: 0,
+    });
+    const offerId = extractOfferId(ws);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handleDaemonMessage(ws as any, {
+      type: "job:accept",
+      id: offerId,
+      timestamp: Date.now(),
+      payload: {},
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    return { ws, offerId };
+  }
+
+  function sendResult(ws: ReturnType<typeof makeFakeWs>, offerId: string, daemonId: string): void {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handleDaemonMessage(ws as any, {
+      type: "job:result",
+      id: offerId,
+      timestamp: Date.now(),
+      payload: {
+        success: true,
+        deliveryId: `del-${daemonId}`,
+        costUsd: 0,
+        durationMs: 1,
+        numTurns: 1,
+      },
+    });
+  }
+
+  it("fork PR accept revokes the minted token when accept fails after the mint", async () => {
+    mockGetRepoEnvVars.mockImplementationOnce(() => Promise.reject(new Error("db down")));
+    await acceptForkOffer("daemon-fork-fail");
+
+    expect(mockMarkExecutionFailed).toHaveBeenCalledWith(
+      "del-daemon-fork-fail",
+      "Failed to mint installation token",
+    );
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("fork PR token is revoked when the accepting daemon disconnects before job:result", async () => {
+    const { ws } = await acceptForkOffer("daemon-fork-drop");
+    expect(mockOctokitRequest).not.toHaveBeenCalled();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handleWsClose(ws as any, 1006, "gone");
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("fork PR token is kept when job:result comes from a different daemon", async () => {
+    const { offerId } = await acceptForkOffer("daemon-fork-owner");
+    const otherWs = makeFakeWs();
+    await registerDaemon(otherWs, "daemon-fork-other");
+
+    sendResult(otherWs, offerId, "daemon-fork-other");
+    await new Promise((r) => setTimeout(r, 80));
+
+    expect(mockOctokitRequest).not.toHaveBeenCalled();
+  });
+
+  it("fork PR token is revoked when job:result comes from the accepting daemon", async () => {
+    const { ws, offerId } = await acceptForkOffer("daemon-fork-result");
+
+    sendResult(ws, offerId, "daemon-fork-result");
+    await new Promise((r) => setTimeout(r, 80));
+
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("fork PR accept refuses a fork PR when ALLOWED_OWNERS is unset", async () => {
+    prHeadRepo = { full_name: "attacker/test-repo" };
+    (config as MutableConfig).allowedOwners = undefined;
+
+    const err = await acceptAndReadPayload("daemon-fork-noallow").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+
+    expect(mockMarkExecutionFailed).toHaveBeenCalledWith(
+      "del-daemon-fork-noallow",
+      "Fork pull requests require ALLOWED_OWNERS to be set",
+    );
+    expect(mockCreateInstallationAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("fork PR accept keeps the cached installation token for a same-repo PR", async () => {
+    mockGetRepoEnvVars.mockImplementationOnce(() => Promise.resolve({ SECRET: "x" }));
+    const payload = await acceptAndReadPayload("daemon-same");
+    expect(payload.envVars).toEqual({ SECRET: "x" });
+
+    expect(mockCreateInstallationAccessToken).not.toHaveBeenCalled();
+    expect(payload.installationToken).toBe("ghs_fake_token");
+    expect((payload.context as Record<string, unknown>).isFork).toBe(false);
+  });
+
+  it("fork PR accept refuses a fork PR in PAT mode", async () => {
+    prHeadRepo = { full_name: "attacker/test-repo" };
+    (config as MutableConfig).githubPersonalAccessToken = "ghp_test";
+    try {
+      const ws = makeFakeWs();
+      await registerDaemon(ws, "daemon-fork-pat");
+      const { dispatchJob: realDispatch } = await import("../../src/orchestrator/job-dispatcher");
+      mockGetActiveDaemons.mockImplementation(() => Promise.resolve(["daemon-fork-pat"]));
+      await realDispatch({
+        kind: "legacy" as const,
+        deliveryId: "del-fork-pat",
+        repoOwner: "test-owner",
+        repoName: "test-repo",
+        entityNumber: 1,
+        isPR: true,
+        eventName: "issue_comment",
+        triggerUsername: "user1",
+        labels: [],
+        triggerBodyPreview: "",
+        enqueuedAt: Date.now(),
+        retryCount: 0,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      handleDaemonMessage(ws as any, {
+        type: "job:accept",
+        id: extractOfferId(ws),
+        timestamp: Date.now(),
+        payload: {},
+      });
+      await new Promise((r) => setTimeout(r, 120));
+
+      expect(mockMarkExecutionFailed).toHaveBeenCalledWith(
+        "del-fork-pat",
+        "Fork pull requests are not supported with GITHUB_PERSONAL_ACCESS_TOKEN",
+      );
+    } finally {
+      (config as MutableConfig).githubPersonalAccessToken = undefined;
+    }
+  });
 
   it("caps maxTurns at the repo's configured value (C2)", async () => {
     repoConfigYaml = "version: 1\ndefaults:\n  max_turns: 20\n";

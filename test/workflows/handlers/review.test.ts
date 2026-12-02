@@ -219,6 +219,22 @@ describe("review handler", () => {
     }
   });
 
+  it("uses the shell-free prompt on fork PRs", async () => {
+    await reviewHandler(buildCtx({ behindBy: 3, isFork: true }));
+    const calls = mockRunPipeline.mock.calls as unknown as [BotContext][];
+    const prompt = calls[calls.length - 1]?.[0].triggerBody ?? "";
+    expect(prompt).toContain("get_pr_diff");
+    for (const banned of [
+      "git diff origin/",
+      "Bash",
+      "bun test",
+      "save_review_learning",
+      "force-with-lease",
+    ]) {
+      expect(prompt).not.toContain(banned);
+    }
+  });
+
   it("falls back to a placeholder when REVIEW.md is missing", async () => {
     pipelineResult = {
       success: true,

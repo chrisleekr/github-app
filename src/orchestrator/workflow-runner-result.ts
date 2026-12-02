@@ -14,6 +14,7 @@ import {
 } from "../workflows/log-fields";
 import { findById } from "../workflows/runs-store";
 import { setState } from "../workflows/tracking-mirror";
+import { forkCheckViaApp } from "./fork-pr";
 import { mintInstallationToken, revokeInstallationToken } from "./installation-token";
 import { persistRepoKnowledge } from "./repo-knowledge-persistence";
 import { cleanupCurrentWorkflowRunnerResources } from "./workflow-runner-resources";
@@ -210,6 +211,7 @@ async function projectWorkflowRunnerResult(
   if (daemonActions !== undefined || (learningIds !== undefined && learningIds.length > 0)) {
     await persistRepoKnowledge({
       deliveryId: pending.executionDeliveryId,
+      forkCheck: forkCheckViaApp(getResultApp),
       ...(daemonActions !== undefined ? { daemonActions } : {}),
       ...(learningIds !== undefined ? { appliedReviewLearningIds: learningIds } : {}),
     }).catch((err: unknown) => {

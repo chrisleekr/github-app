@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 
 import { expectToReject } from "../utils/assertions";
 
@@ -11,6 +11,14 @@ const context = {
 };
 const db = mock(() => Promise.resolve([{ context_json: context }]));
 const getRepoInstallation = mock(() => Promise.resolve({ data: { id: 123 } }));
+const pullsGet = mock(() =>
+  Promise.resolve({
+    data: {
+      head: { repo: { full_name: "acme/widgets" } },
+      base: { repo: { full_name: "acme/widgets" } },
+    },
+  }),
+);
 const TOKEN_EXPIRES_AT = new Date(Date.now() + 60 * 60 * 1_000).toISOString();
 const ATTEMPT_DEADLINE_AT = new Date(Date.now() + 70 * 60 * 1_000);
 const revokeToken = mock(() => Promise.resolve());
@@ -50,6 +58,7 @@ const config = {
   appId: "test-app",
   privateKey: "test-key",
   githubPersonalAccessToken: undefined as string | undefined,
+  allowedOwners: ["acme"] as string[] | undefined,
   reviewLearningsEnabled: false,
   reviewLearningsRagEnabled: false,
   agentMaxTurns: undefined as number | undefined,
@@ -90,7 +99,10 @@ void mock.module("../../src/logger", () => ({
 }));
 void mock.module("octokit", () => ({
   App: function MockApp(): unknown {
-    return { octokit: { rest: { apps: { getRepoInstallation } } } };
+    return {
+      octokit: { rest: { apps: { getRepoInstallation } } },
+      getInstallationOctokit: () => Promise.resolve({ rest: { pulls: { get: pullsGet } } }),
+    };
   },
 }));
 void mock.module("../../src/repo-config/effective", () => ({
@@ -171,6 +183,66 @@ describe("workflow runner payload", () => {
       { owner: "acme", repo: "widgets", dropped: 1, omitted: 1 },
       "Filtered invalid or excess workflow runner repo memory",
     );
+  });
+
+  describe("pull request targets", () => {
+    const prContext = { ...context, isPR: true };
+    const forkHead = { head: { repo: { full_name: "evil/widgets" } } };
+
+    beforeEach(() => {
+      db.mockResolvedValue([{ context_json: prContext }]);
+      getRepoInstallation.mockResolvedValue({
+        data: { id: 123, permissions: { contents: "write", metadata: "read", issues: "write" } },
+      } as never);
+    });
+
+    afterEach(() => {
+      db.mockResolvedValue([{ context_json: context }]);
+      getRepoInstallation.mockResolvedValue({ data: { id: 123 } });
+    });
+
+    it("mints a narrowed token and ships isFork for a fork PR", async () => {
+      pullsGet.mockResolvedValueOnce({
+        data: { ...forkHead, base: { repo: { full_name: "acme/widgets" } } },
+      });
+
+      const payload = await prepareWorkflowRunnerPayload(workflowAttempt());
+
+      expect(mintInstallationToken).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repositoryName: "widgets",
+          permissions: { contents: "read", metadata: "read", issues: "write" },
+        }),
+      );
+      expect(payload.context).toMatchObject({ isFork: true });
+    });
+
+    it("refuses a fork PR when ALLOWED_OWNERS is unset", async () => {
+      pullsGet.mockResolvedValueOnce({
+        data: { ...forkHead, base: { repo: { full_name: "acme/widgets" } } },
+      });
+      config.allowedOwners = undefined;
+      try {
+        await expectToReject(prepareWorkflowRunnerPayload(workflowAttempt()), "ALLOWED_OWNERS");
+      } finally {
+        config.allowedOwners = ["acme"];
+      }
+      expect(mintInstallationToken).not.toHaveBeenCalled();
+    });
+
+    it("keeps the unnarrowed mint for a same-repo PR", async () => {
+      const payload = await prepareWorkflowRunnerPayload(workflowAttempt());
+
+      expect(mintInstallationToken.mock.calls[0]?.[0]).not.toHaveProperty("permissions");
+      expect(payload.context).toMatchObject({ isFork: false });
+    });
+
+    it("refuses the run when the fork check fails", async () => {
+      pullsGet.mockRejectedValueOnce(new Error("github down"));
+
+      await expectToReject(prepareWorkflowRunnerPayload(workflowAttempt()), "github down");
+      expect(mintInstallationToken).not.toHaveBeenCalled();
+    });
   });
 
   it("rejects a late payload request before minting a token", async () => {

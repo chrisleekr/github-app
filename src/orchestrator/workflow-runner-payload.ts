@@ -18,6 +18,7 @@ import {
   mergeAttemptState,
 } from "../workflows/runs-store";
 import { CONFIG_NOTICE_KEY } from "../workflows/tracking-mirror";
+import { forkTokenPermissions, isForkContext } from "./fork-pr";
 import { mintInstallationToken, revokeInstallationToken } from "./installation-token";
 import { getRepoMemory } from "./repo-knowledge";
 import {
@@ -82,14 +83,23 @@ async function mintWorkflowRunnerRepositoryToken(attempt: WorkflowRunnerAttempt)
     owner: context.owner,
     repo: context.repo,
   });
+  // Fork head content is attacker-controlled, so a fork run never holds contents:write.
+  const isFork =
+    context.isPR &&
+    (await isForkContext(await app.getInstallationOctokit(installation.id), context));
+  // Why: with no allowlist every sender gate passes, so a hostile fork author could trigger runs.
+  if (isFork && config.allowedOwners === undefined) {
+    throw new Error("Fork pull requests require ALLOWED_OWNERS to be set");
+  }
   const minted = await mintInstallationToken({
     app,
     installationId: installation.id,
     repositoryName: context.repo,
+    ...(isFork ? { permissions: forkTokenPermissions(installation.permissions) } : {}),
     via: "workflowRunnerPayload",
     log: logger,
   });
-  return { context, ...minted };
+  return { context: context.isPR ? { ...context, isFork } : context, ...minted };
 }
 
 /** Mint controller-only repository authority for a credential-free runner reconnect. */
