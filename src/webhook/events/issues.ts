@@ -79,6 +79,15 @@ export function handleIssues(octokit: Octokit, payload: IssuesEvent, deliveryId:
     ...(payload.installation !== undefined ? { installationId: payload.installation.id } : {}),
   });
 
+  const ownerAuth = isOwnerAllowed(payload.repository.owner.login, log);
+  if (!ownerAuth.allowed) {
+    log.info(
+      { reason: ownerAuth.reason },
+      "issues.labeled: repository owner not in ALLOWED_OWNERS, dropped",
+    );
+    return;
+  }
+
   const auth = isOwnerAllowed(senderLogin, log);
   if (!auth.allowed) {
     log.info({ reason: auth.reason }, "issues.labeled: sender not in ALLOWED_OWNERS, dropped");

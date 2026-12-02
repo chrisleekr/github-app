@@ -35,6 +35,7 @@ import {
   listAwaitingForPolling,
 } from "../db/queries/proposals-store";
 import { logger as rootLogger } from "../logger";
+import { isOwnerAllowed } from "../webhook/authorize";
 
 export interface ProposalPollerDeps {
   /**
@@ -169,11 +170,9 @@ export async function runProposalPollOnce(
         repo: row.repo,
         commentId: row.proposal_comment_id,
         surface: row.thread_id !== null ? "review-comment" : "issue-comment",
+        log: input.log,
       });
       if (approver === null) continue;
-      // Don't honour the asker reacting to their own proposal as a
-      // safety nuance. Wait, actually, the asker IS the right person
-      // to approve. Leaving the check loose: any non-Bot user counts.
       const result = await approveProposal({ id: row.id, approverLogin: approver });
       if (result !== null) {
         approved += 1;
@@ -200,11 +199,12 @@ interface FindThumbsUpInput {
   readonly repo: string;
   readonly commentId: number;
   readonly surface: "issue-comment" | "review-comment";
+  readonly log: Logger;
 }
 
 /**
  * List 👍 (`+1`) reactions on the proposal comment; return the first
- * non-Bot user's login, or null. The proposal-store's `approve`
+ * non-Bot, ALLOWED_OWNERS-permitted user's login, or null. The proposal-store's `approve`
  * transition is idempotent on `status='awaiting'` so racing approvals
  * are safe.
  */
@@ -231,6 +231,8 @@ async function findThumbsUpApprover(input: FindThumbsUpInput): Promise<string | 
     const user = r.user;
     if (user === null) continue;
     if (user.type === "Bot") continue;
+    // Any reactor on a public repo could otherwise claim the approval and lock out the owner.
+    if (!isOwnerAllowed(user.login, input.log).allowed) continue;
     return user.login;
   }
   return null;

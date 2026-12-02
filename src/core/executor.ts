@@ -9,7 +9,39 @@ import { config } from "../config";
 import type { BotContext, ExecutionResult, McpServerConfig, ModelUsageEntry } from "../types";
 import { redactSecrets } from "../utils/sanitize";
 import { createForbiddenBashHook } from "./hooks/forbidden-bash";
+import { createWorkspaceConfinementHook } from "./hooks/workspace-confinement";
 import { CORE_AGENT_LOG_EVENTS, type PendingToolCall } from "./log-fields";
+
+const FORK_DISALLOWED_TOOLS = [
+  "Bash",
+  "BashOutput",
+  "KillShell",
+  "KillBash",
+  "WebFetch",
+  "WebSearch",
+  "NotebookEdit",
+  "Task",
+  "Agent",
+];
+
+// Why: CLI tools the app never uses that reach outside the job (other sessions,
+// remote triggers, schedules, notifications). Denied on every run.
+const ALWAYS_DISALLOWED_TOOLS = [
+  "ToolSearch",
+  "SendMessage",
+  "ListAgents",
+  "RemoteTrigger",
+  "Artifact",
+  "Projects",
+  "Workflow",
+  "CronCreate",
+  "CronDelete",
+  "ScheduleWakeup",
+  "PushNotification",
+];
+
+// Why: an allowlist keeps tools added to the CLI later off fork runs.
+const FORK_BUILTIN_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
 
 function isResultMessage(msg: unknown): msg is SDKResultMessage {
   return typeof msg === "object" && msg !== null && "type" in msg && msg.type === "result";
@@ -173,6 +205,8 @@ export interface ExecuteAgentParams {
    * accidentally `git add` these files.
    */
   artifactsDir?: string;
+  /** Report file names the agent may write into `artifactsDir` on fork runs. */
+  captureFiles?: readonly string[];
   allowedTools: string[];
   maxTurns?: number;
   installationToken?: string;
@@ -210,6 +244,7 @@ export async function executeAgent({
   mcpServers,
   workDir,
   artifactsDir,
+  captureFiles,
   allowedTools,
   maxTurns,
   installationToken,
@@ -218,6 +253,7 @@ export async function executeAgent({
   model,
 }: ExecuteAgentParams): Promise<ExecutionResult> {
   const { log } = ctx;
+  const isFork = ctx.isPR && ctx.isFork === true;
 
   // Pivot to the cacheable systemPrompt shape only when both: the operator
   // opted in via PROMPT_CACHE_LAYOUT=cacheable AND the caller threaded a
@@ -289,13 +325,30 @@ export async function executeAgent({
     // mcp__github_comment__*) are unavailable and silently downgrades to a
     // single fat tracking-comment dump. Block it so the model uses the eager
     // tool list delivered in the SDK init message instead.
-    disallowedTools: ["ToolSearch"],
+    // Forks run attacker-controlled content, so shell, web and subagent tools
+    // are off as well (no exfil channel, no way around the path hook).
+    disallowedTools: isFork
+      ? [...ALWAYS_DISALLOWED_TOOLS, ...FORK_DISALLOWED_TOOLS]
+      : ALWAYS_DISALLOWED_TOOLS,
+    ...(isFork ? { tools: FORK_BUILTIN_TOOLS } : {}),
+    // Why: with this unset the CLI auto-delivers SendMessage between bypass-mode
+    // sessions on one machine, so a job could be steered by another job's agent.
+    settings: { crossSessionInbound: "refuse" },
     // Runtime backstop for the prompt-only destructive-action bans (issue #222):
     // the agent runs bypassPermissions with Bash allowed, so this PreToolUse
     // hook denies force-push / reset --hard / gh pr merge / GraphQL merge calls
     // before they execute. Patterns are shared with the static check:no-destructive
     // CI guard via src/utils/forbidden-bash.ts.
-    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [createForbiddenBashHook(log)] }] },
+    hooks: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [createForbiddenBashHook(log)] },
+        // No matcher: the hook sees every tool call and checks any path-named
+        // field, so a path argument of any tool is confined.
+        ...(isFork
+          ? [{ hooks: [createWorkspaceConfinementHook(log, workDir, artifactsDir, captureFiles)] }]
+          : []),
+      ],
+    },
     // cwd is the cloned PR head (checkout.ts), which can carry an attacker's
     // .claude/settings.json. Omitting settingSources makes the SDK load
     // user/project/local filesystem settings by default (v0.3.x), so a
@@ -416,8 +469,14 @@ export async function executeAgent({
   try {
     // In cacheable layout the userMessage carries the per-call dynamic blocks;
     // the static scaffolding has already been folded into systemPrompt.append.
-    const sdkPrompt =
+    const basePrompt =
       useCacheableLayout && promptParts !== undefined ? promptParts.userMessage : prompt;
+    // Fork runs have no shell, so the agent cannot expand the $BOT_ARTIFACT_DIR env var and
+    // would Write to a relative path inside the checkout, losing the captured report.
+    const sdkPrompt =
+      isFork && artifactsDir !== undefined && artifactsDir !== ""
+        ? `${basePrompt}\n\nThere is no shell on this run: \`$BOT_ARTIFACT_DIR\` is \`${artifactsDir}\`. Write report files (such as REVIEW.md) there by that absolute path.`
+        : basePrompt;
     const agentLoop = (async (): Promise<void> => {
       activeQuery = query({ prompt: sdkPrompt, options: queryOptions });
       if (controller.signal.aborted) closeActiveQuery();

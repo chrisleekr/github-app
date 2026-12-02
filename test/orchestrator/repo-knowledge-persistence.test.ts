@@ -99,3 +99,64 @@ describe("repo knowledge persistence", () => {
     expect(bumpReviewLearningUsage).toHaveBeenCalledWith(["learning-1"], db);
   });
 });
+
+describe("repo knowledge persistence for pull requests", () => {
+  beforeEach(() => {
+    db.mockReset();
+    saveRepoLearnings.mockReset();
+    saveRepoLearnings.mockResolvedValue(1);
+    deleteRepoMemories.mockClear();
+    saveReviewLearnings.mockClear();
+    deleteReviewLearnings.mockClear();
+    bumpReviewLearningUsage.mockClear();
+  });
+  const prRow = [
+    { repo_owner: "acme", repo_name: "widgets", context_json: { isPR: true, entityNumber: 7 } },
+  ];
+
+  it("persists when the PR is not a fork", async () => {
+    db.mockResolvedValue(prRow);
+    const forkCheck = mock(() => Promise.resolve(false));
+
+    await persistRepoKnowledge({ deliveryId: "d", daemonActions: actions, forkCheck }, db as never);
+
+    expect(forkCheck).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", number: 7 });
+    expect(saveRepoLearnings).toHaveBeenCalled();
+  });
+
+  it("skips every write for a fork PR", async () => {
+    db.mockResolvedValue(prRow);
+
+    await persistRepoKnowledge(
+      {
+        deliveryId: "d",
+        daemonActions: actions,
+        appliedReviewLearningIds: ["learning-1"],
+        forkCheck: () => Promise.resolve(true),
+      },
+      db as never,
+    );
+
+    expect(saveRepoLearnings).not.toHaveBeenCalled();
+    expect(deleteRepoMemories).not.toHaveBeenCalled();
+    expect(saveReviewLearnings).not.toHaveBeenCalled();
+    expect(deleteReviewLearnings).not.toHaveBeenCalled();
+    expect(bumpReviewLearningUsage).not.toHaveBeenCalled();
+  });
+
+  it("skips when the fork check errors or is absent", async () => {
+    db.mockResolvedValue(prRow);
+
+    await persistRepoKnowledge(
+      {
+        deliveryId: "d",
+        daemonActions: actions,
+        forkCheck: () => Promise.reject(new Error("x")),
+      },
+      db as never,
+    );
+    await persistRepoKnowledge({ deliveryId: "d", daemonActions: actions }, db as never);
+
+    expect(saveRepoLearnings).not.toHaveBeenCalled();
+  });
+});

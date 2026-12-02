@@ -11,7 +11,12 @@ import { describe, expect, it, mock } from "bun:test";
 
 const mockGetPr = mock(() =>
   Promise.resolve({
-    data: { state: "closed", merged: false, base: { ref: "main" }, head: { ref: "feat/x" } },
+    data: {
+      state: "closed",
+      merged: false,
+      base: { ref: "main", repo: { full_name: "o/r" } },
+      head: { ref: "feat/x", repo: { full_name: "o/r" } },
+    },
   }),
 );
 const mockCreateComment = mock(() => Promise.resolve({ data: { id: 4242 } }));

@@ -8,6 +8,7 @@
  * mocking the bun shell.
  */
 
+import { lstatSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,7 @@ let fixturesRoot: string;
 let bareRepoPath: string;
 let cloneBaseDirOverride: string;
 let originalCloneBaseDir: string;
+let forkPrSha: string;
 let originalGitConfigEnv: Record<string, string | undefined>;
 
 /**
@@ -49,8 +51,18 @@ async function buildBareFixture(): Promise<string> {
   await $`git -C ${seedDir} checkout -q main`;
   await $`git -C ${seedDir} commit --allow-empty -m base-only -q`;
 
+  // Commit reachable from no branch, exposed only as refs/pull/7/head like a fork PR
+  await $`git -C ${seedDir} checkout -q --detach`;
+  // The fork head carries a symlink to a host path; a fork checkout must not materialise it as a link.
+  await $`ln -s /etc/hosts ${join(seedDir, "evil-link")}`;
+  await $`git -C ${seedDir} add evil-link`;
+  await $`git -C ${seedDir} commit -m fork-head -q`;
+  forkPrSha = (await $`git -C ${seedDir} rev-parse HEAD`.text()).trim();
+  await $`git -C ${seedDir} checkout -q main`;
+
   // Bare clone, the "remote" the tests will pull from
   await $`git clone --bare -q ${seedDir} ${barePath}`;
+  await $`git -C ${barePath} update-ref refs/pull/7/head ${forkPrSha}`;
 
   return barePath;
 }
@@ -241,5 +253,59 @@ describe("checkoutRepo supplemental base-branch fetch", () => {
     } finally {
       (config as { cloneDepth: number }).cloneDepth = originalDepth;
     }
+  });
+});
+
+describe("checkoutRepo fork PRs", () => {
+  const forkCtx = (headBranch: string): BotContext =>
+    makeCtx({ isPR: true, isFork: true, entityNumber: 7, headBranch, baseBranch: "main" });
+
+  it("fetches refs/pull/<n>/head into a branch named after the head ref", async () => {
+    const { workDir, cleanup } = await checkoutRepo(
+      forkCtx("fix/from-fork"),
+      "ignored-token",
+      "main",
+    );
+    cleanups.push(cleanup);
+
+    expect((await $`git -C ${workDir} rev-parse HEAD`.text()).trim()).toBe(forkPrSha);
+    expect((await $`git -C ${workDir} branch --show-current`.text()).trim()).toBe("fix/from-fork");
+    expect(await listRemoteRefs(workDir)).toContain("origin/main");
+  });
+
+  it("handles a fork head branch named like the base branch", async () => {
+    const { workDir, cleanup } = await checkoutRepo(forkCtx("main"), "ignored-token", "main");
+    cleanups.push(cleanup);
+
+    expect((await $`git -C ${workDir} rev-parse HEAD`.text()).trim()).toBe(forkPrSha);
+  });
+
+  it("blocks pushes and keeps no credential in a fork checkout", async () => {
+    const { workDir, cleanup } = await checkoutRepo(
+      forkCtx("fix/from-fork"),
+      "ignored-token",
+      "main",
+    );
+    cleanups.push(cleanup);
+
+    const res = await $`git -C ${workDir} push --dry-run origin HEAD`.quiet().nothrow();
+    expect(res.exitCode).not.toBe(0);
+    expect(lstatSync(join(workDir, "evil-link")).isSymbolicLink()).toBe(false);
+    const helper = await $`git -C ${workDir} config --local --get credential.helper`
+      .quiet()
+      .nothrow();
+    expect(helper.exitCode).not.toBe(0);
+    expect(await Bun.file(`${workDir}.cred.sh`).exists()).toBe(false);
+  });
+
+  it("keeps the credential helper for a same-repo PR", async () => {
+    const { workDir, cleanup } = await checkoutRepo(
+      makeCtx({ isPR: true, headBranch: "feat/x" }),
+      "ignored-token",
+      "main",
+    );
+    cleanups.push(cleanup);
+
+    expect(await Bun.file(`${workDir}.cred.sh`).exists()).toBe(true);
   });
 });

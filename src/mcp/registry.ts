@@ -86,13 +86,18 @@ export interface ResolveMcpServersOptions {
    */
   selfLogin?: string;
   daemonCapabilities?: DaemonCapabilities;
-  workDir?: string;
+  /**
+   * Daemon-owned path the repo-memory server appends actions to. Must sit
+   * outside the checkout: a PR can commit any file inside it. Omitting it
+   * leaves the repo_memory server unregistered.
+   */
+  actionsFile?: string;
   repoMemory?: RepoMemoryEntry[];
   /**
    * Pre-filtered review learnings for this run (review/resolve only). Empty
    * or undefined leaves REVIEW_LEARNINGS=[] in the MCP env, so the agent's
    * get_review_learnings call returns nothing and save_review_learning /
-   * delete_review_learning still write to .daemon-actions.json (the
+   * delete_review_learning still write to the actions file (the
    * orchestrator just persists zero rows).
    */
   reviewLearnings?: ReviewLearningPayload[];
@@ -127,6 +132,9 @@ export function resolveMcpServers(
   opts?: ResolveMcpServersOptions,
 ): McpServerConfig {
   const servers: McpServerConfig = {};
+  // Fork content is attacker-controlled: drop external lookups and write-side
+  // tools so a prompt-injected agent has fewer exfil and side-effect channels.
+  const isFork = ctx.isPR && ctx.isFork === true;
 
   const sharedEnv: Record<string, string> = {
     GITHUB_TOKEN: installationToken,
@@ -149,12 +157,12 @@ export function resolveMcpServers(
       // duplicate comment, which is the direction `isSelfActor` already takes.
       opts?.selfLogin ?? config.botAppLogin,
     );
-    if (opts?.enableResolveReviewThread === true) {
+    if (!isFork && opts?.enableResolveReviewThread === true) {
       servers["resolve_review_thread"] = resolveReviewThreadServerDef(sharedEnv, ctx.entityNumber);
     }
   }
 
-  if (config.context7ApiKey !== undefined && config.context7ApiKey !== "") {
+  if (!isFork && config.context7ApiKey !== undefined && config.context7ApiKey !== "") {
     servers["context7"] = context7Server();
   }
 
@@ -162,7 +170,7 @@ export function resolveMcpServers(
     servers["github_state"] = githubStateServerDef(sharedEnv);
   }
 
-  if (opts?.enableMergeReadiness === true) {
+  if (!isFork && opts?.enableMergeReadiness === true) {
     servers["merge_readiness"] = mergeReadinessServerDef(sharedEnv);
   }
 
@@ -174,11 +182,12 @@ export function resolveMcpServers(
   // Repo memory MCP server, persistent learnings across executions. Carries
   // both general repo_memory entries and (when populated by review/resolve
   // handlers) review_learnings entries via separate env vars.
-  if (opts?.workDir !== undefined) {
+  if (opts?.actionsFile !== undefined) {
     servers["repo_memory"] = repoMemoryServerDef(
-      opts.workDir,
+      opts.actionsFile,
       opts.repoMemory ?? [],
       opts.reviewLearnings ?? [],
+      isFork,
     );
   }
 
@@ -303,12 +312,14 @@ function daemonCapabilitiesServerDef(capabilities: DaemonCapabilities): McpServe
 
 /**
  * Repo memory MCP server definition (stdio transport).
- * Passes the workDir and pre-loaded memory via env vars.
+ * Passes the actions file path and pre-loaded memory via env vars. Read-only
+ * mode omits every write tool from the server.
  */
 function repoMemoryServerDef(
-  workDir: string,
+  actionsFile: string,
   memory: RepoMemoryEntry[],
   reviewLearnings: ReviewLearningPayload[],
+  readOnly: boolean,
 ): McpServerDef {
   const serverPath = resolveServerPath("repo-memory");
 
@@ -317,7 +328,8 @@ function repoMemoryServerDef(
     command: "bun",
     args: ["run", serverPath],
     env: {
-      WORK_DIR: workDir,
+      DAEMON_ACTIONS_FILE: actionsFile,
+      ...(readOnly ? { REPO_MEMORY_READ_ONLY: "1" } : {}),
       REPO_MEMORY: JSON.stringify(memory),
       REVIEW_LEARNINGS: JSON.stringify(reviewLearnings),
     },

@@ -52,6 +52,23 @@ describe("llm output scanner scan modes", () => {
     expect(calls[0]?.system).not.toContain("redacted_body");
   });
 
+  it("exempts only SHA-named fields in both modes", async () => {
+    // A fail-closed caller rejects a whole workflow run on one false positive, and a
+    // review's state always carries the 40-hex head_sha. Bare hex elsewhere stays flagged
+    // because raw hex keys are caught by nothing else.
+    const calls = stubScanner(
+      JSON.stringify({ contains_secret: false, kinds: [], redacted_body: "body" }),
+    );
+
+    await detectSecretsWithLlm("body", { timeoutMs: 1_000 });
+    await scanForSecretsWithLlm("body", { timeoutMs: 1_000 });
+
+    for (const call of calls) {
+      expect(call.system).toContain("head_sha, base_sha, or commit_sha");
+      expect(call.system).toContain("Hex strings anywhere else");
+    }
+  });
+
   it("still asks redact mode to echo the body, sized to the input", async () => {
     const calls = stubScanner(
       JSON.stringify({ contains_secret: false, kinds: [], redacted_body: "body" }),

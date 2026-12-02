@@ -100,7 +100,7 @@ describe.skipIf(sql === null)("webhook-reactor fanOut", () => {
         repo: "github-app",
         pr_number: 8001,
         head_sha: "c".repeat(40),
-        head_author_login: BOT_LOGIN,
+        is_self_push: true,
       },
       { sql: requireConn(), valkey: valkey.stub, botAppLogin: BOT_LOGIN },
     );
@@ -125,7 +125,7 @@ describe.skipIf(sql === null)("webhook-reactor fanOut", () => {
         repo: "github-app",
         pr_number: 8001,
         head_sha: "d".repeat(40),
-        head_author_login: "intruder",
+        is_self_push: false,
       },
       { sql: requireConn(), valkey: valkey.stub, botAppLogin: BOT_LOGIN },
     );

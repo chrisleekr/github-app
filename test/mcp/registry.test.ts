@@ -75,7 +75,7 @@ const fakeDaemonCaps: DaemonCapabilities = {
 describe("resolveMcpServers stdio paths", () => {
   it("every registered stdio server resolves to a file that exists", () => {
     const servers = resolveMcpServers(ctx(), 99, "ghs_token", {
-      workDir: "/tmp/test-workdir",
+      actionsFile: "/tmp/test-artifacts/actions.json",
       enableResolveReviewThread: true,
       enableGithubState: true,
       daemonCapabilities: fakeDaemonCaps,
@@ -101,12 +101,43 @@ describe("resolveMcpServers stdio paths", () => {
 
   it("registers repo_memory and daemon_capabilities when their inputs are provided", () => {
     const servers = resolveMcpServers(ctx(), 99, "ghs_token", {
-      workDir: "/tmp/test-workdir",
+      actionsFile: "/tmp/test-artifacts/actions.json",
       daemonCapabilities: fakeDaemonCaps,
     });
 
     expect(servers["repo_memory"]).toBeDefined();
     expect(servers["daemon_capabilities"]).toBeDefined();
+  });
+});
+
+describe("resolveMcpServers fork hardening", () => {
+  const opts = {
+    actionsFile: "/tmp/test-artifacts/actions.json",
+    enableResolveReviewThread: true,
+    enableGithubState: true,
+    enableMergeReadiness: true,
+  };
+
+  it("registers repo_memory read-only and drops resolve, merge_readiness and context7 on a fork", () => {
+    const servers = resolveMcpServers(ctx({ isPR: true, isFork: true }), 99, "ghs_token", opts);
+
+    expect(servers["resolve_review_thread"]).toBeUndefined();
+    expect(servers["merge_readiness"]).toBeUndefined();
+    expect(servers["context7"]).toBeUndefined();
+    expect(servers["github_state"]).toBeDefined();
+    expect(servers["github_inline_comment"]).toBeDefined();
+    const mem = servers["repo_memory"] as { env: Record<string, string> };
+    expect(mem.env["REPO_MEMORY_READ_ONLY"]).toBe("1");
+    expect(mem.env["DAEMON_ACTIONS_FILE"]).toBe("/tmp/test-artifacts/actions.json");
+  });
+
+  it("keeps write tools and the resolve server on a same-repo PR", () => {
+    const servers = resolveMcpServers(ctx({ isPR: true, isFork: false }), 99, "ghs_token", opts);
+
+    expect(servers["resolve_review_thread"]).toBeDefined();
+    expect(servers["merge_readiness"]).toBeDefined();
+    const mem = servers["repo_memory"] as { env: Record<string, string> };
+    expect(mem.env["REPO_MEMORY_READ_ONLY"]).toBeUndefined();
   });
 });
 

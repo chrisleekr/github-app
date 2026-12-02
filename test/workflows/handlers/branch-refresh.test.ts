@@ -112,6 +112,7 @@ describe("formatRefreshDirective", () => {
     expect(out).toContain("fork");
     expect(out).toContain("contributor");
     expect(out).not.toContain("--force-with-lease");
+    expect(out).not.toContain("gh pr comment");
   });
 
   it("conflict-resolution guidance is included so the agent doesn't take ours/theirs blindly", () => {

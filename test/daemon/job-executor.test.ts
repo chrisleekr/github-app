@@ -14,7 +14,12 @@ import { daemonMessageSchema, type JobPayloadMessage } from "../../src/shared/ws
 const mockRunPipeline = mock(() => Promise.resolve({ success: true, durationMs: 1, numTurns: 1 }));
 const mockGetPr = mock(() =>
   Promise.resolve({
-    data: { state: "closed", merged: false, base: { ref: "main" }, head: { ref: "feat/x" } },
+    data: {
+      state: "closed",
+      merged: false,
+      base: { ref: "main", repo: { full_name: "o/r" } },
+      head: { ref: "feat/x", repo: { full_name: "o/r" } },
+    },
   }),
 );
 const mockCreateComment = mock(() => Promise.resolve({ data: { id: 4242 } }));
