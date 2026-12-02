@@ -196,10 +196,37 @@ export function handlePullRequestConfigCheck(
 }
 
 /**
- * Tell the ship reactor whether the bot made this push. Uses `payload.sender`
- * (the authenticated pusher), never the commit author: that comes from the
- * commit email, which anyone can set, so it could forge a bot push and keep a
- * ship run alive past a human takeover.
+ * App mode: the sender is the bot or it is not. PAT mode: the pusher is the PAT
+ * owner for bot and manual pushes alike, so the sender cannot separate them and
+ * the head commit author is the remaining signal. It is forgeable, but only by
+ * someone who can already push. A lookup failure answers "not a self push",
+ * which fails toward human_took_over.
+ */
+async function isBotPush(
+  octokit: Octokit,
+  payload: PullRequestEvent & { action: "synchronize" },
+): Promise<boolean> {
+  if (!(await isSelfPush(payload.sender, logger))) return false;
+  if (config.githubPersonalAccessToken === undefined) return true;
+  try {
+    const { data: commit } = await octokit.rest.repos.getCommit({
+      owner: payload.repository.owner.login,
+      repo: payload.repository.name,
+      ref: payload.pull_request.head.sha,
+    });
+    return (commit.author?.login ?? commit.committer?.login) === config.botAppLogin;
+  } catch (err) {
+    logger.warn(
+      { err, event: "ship.self_push_commit_lookup_failed" },
+      "could not read head commit author; treating push as human",
+    );
+    return false;
+  }
+}
+
+/**
+ * Tell the ship reactor whether the bot made this push, from `payload.sender`
+ * (the authenticated pusher) plus the commit author in PAT mode only.
  */
 function handlePullRequestSynchronize(
   octokit: Octokit,
@@ -221,7 +248,7 @@ function handlePullRequestSynchronize(
       repo,
       pr_number: prNumber,
       head_sha: headSha,
-      is_self_push: await isSelfPush(payload.sender, logger),
+      is_self_push: await isBotPush(octokit, payload),
     });
 
     // `.catch`, not a bare await: this IIFE is fire-and-forget, and

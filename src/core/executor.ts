@@ -154,9 +154,15 @@ function isEnvKeyAllowed(key: string): boolean {
   return false;
 }
 
+// Fork PR runs must hold no GitHub credential, even one exported on the daemon host.
+function isForkDeniedKey(key: string): boolean {
+  return key === "GITHUB_TOKEN" || key.startsWith("GH_") || key.startsWith("GIT_");
+}
+
 export function buildProviderEnv(
   installationToken?: string,
   artifactsDir?: string,
+  isFork = false,
 ): Record<string, string | undefined> {
   // Strip empty values too: the CLI's auth precedence chain (ANTHROPIC_API_KEY
   // at position 3 beats CLAUDE_CODE_OAUTH_TOKEN at position 5) treats an empty
@@ -166,10 +172,13 @@ export function buildProviderEnv(
   // key.
   const isBlank = (v: string | undefined): boolean => typeof v === "string" && v.trim() === "";
   const baseEnv: Record<string, string | undefined> = Object.fromEntries(
-    Object.entries(process.env).filter(([key, value]) => isEnvKeyAllowed(key) && !isBlank(value)),
+    Object.entries(process.env).filter(
+      ([key, value]) =>
+        isEnvKeyAllowed(key) && !isBlank(value) && !(isFork && isForkDeniedKey(key)),
+    ),
   );
   const tokenEnv: Record<string, string> =
-    installationToken !== undefined && installationToken !== ""
+    !isFork && installationToken !== undefined && installationToken !== ""
       ? { GH_TOKEN: installationToken, GITHUB_TOKEN: installationToken }
       : {};
   // Sibling scratch dir for agent-authored summaries. Exposed so the
@@ -380,7 +389,7 @@ export async function executeAgent({
             excludeDynamicSections: true,
           }
         : { type: "preset", preset: "claude_code" },
-    env: buildProviderEnv(installationToken, artifactsDir),
+    env: buildProviderEnv(installationToken, artifactsDir, isFork),
     abortController: controller,
     // Without this, a non-zero CLI exit surfaces only as
     // `Error("Claude Code process exited with code N")` with no detail. The
