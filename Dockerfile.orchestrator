@@ -68,17 +68,22 @@ RUN apt-get update && \
 # `bun run check:claude-code-version` enforces the match in CI, and
 # renovate.json groups the two packages into one PR.
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.318
+ARG CLAUDE_CODE_VERSION=2.1.333
 
-# Tracks 11.x major (unlike the exact pins elsewhere).
+# Tracks 12.x major (unlike the exact pins elsewhere).
+# npm 12 blocks dependency install scripts by default. claude-code needs its
+# postinstall to replace the bin/claude.exe placeholder with the native
+# binary, so allow it explicitly. `claude --version` fails the build if the
+# binary is still not executable.
 # The version is validated before it reaches npm: `--build-arg
 # CLAUDE_CODE_VERSION=` would otherwise expand to `...@`, which npm-package-arg
 # resolves to the `*` range and silently installs whatever is newest, dropping
 # the pin with no build failure.
-RUN npm install -g npm@11 && \
+RUN npm install -g npm@12 && \
   printf '%s' "${CLAUDE_CODE_VERSION:?CLAUDE_CODE_VERSION must not be empty}" \
   | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && \
-  npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && \
+  npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && \
+  claude --version && \
   npm cache clean --force
 
 # Stage: Build: install all deps and bundle the main app.
