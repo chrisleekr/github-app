@@ -31,6 +31,8 @@ export interface BotContext {
   deliveryId: string;
   /** PR head branch (only for PRs) */
   headBranch?: string;
+  /** PR head lives on a different repo than base (PRs only) */
+  isFork?: boolean;
   /** PR base branch (only for PRs) */
   baseBranch?: string;
   /** Default branch of the repository */
@@ -192,6 +194,8 @@ export interface FetchedData {
   diff?: string;
   /** Head branch (PRs only) */
   headBranch?: string;
+  /** PR head lives on a different repo than base (PRs only) */
+  isFork?: boolean;
   /** Base branch (PRs only) */
   baseBranch?: string;
   /** Head SHA (PRs only) */

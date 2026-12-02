@@ -97,8 +97,9 @@ void mock.module("../../../src/webhook/auto-review-guard", () => ({
 void mock.module("../../../src/workflows/ship/command-dispatch", () => ({
   dispatchCanonicalCommand: mock(() => undefined),
 }));
+const mockFireReactor = mock((_event: unknown) => undefined);
 void mock.module("../../../src/workflows/ship/reactor-bridge", () => ({
-  fireReactor: mock(() => undefined),
+  fireReactor: mockFireReactor,
 }));
 void mock.module("../../../src/workflows/ship/trigger-router", () => ({
   routeTrigger: mock(() => Promise.resolve(null)),
@@ -210,6 +211,19 @@ describe("auto-review on pull_request.synchronize", () => {
     expect(arg["trigger"]).toEqual({ title: "Add widget", draft: false, baseBranch: "main" });
     // Gate 1 must not re-fetch the policy this handler already loaded.
     expect(arg["repoPolicy"]).toBeDefined();
+  });
+
+  it("reactor is_self_push follows the pusher (sender), not the commit author", async () => {
+    mockFireReactor.mockClear();
+    mockIsSelfPush.mockClear();
+    const payload = syncPayload("human-pusher");
+    await fire(payload);
+    expect(mockIsSelfPush.mock.calls[0]?.[0]).toBe(payload.sender);
+    expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: false });
+
+    selfPush = true;
+    await fire(syncPayload("chrisleekr-bot[bot]"));
+    expect(mockFireReactor.mock.calls[1]?.[0]).toMatchObject({ is_self_push: true });
   });
 
   it("does nothing when AUTO_REVIEW_USERS is unset", async () => {
@@ -334,9 +348,8 @@ describe("auto-review on pull_request.synchronize", () => {
   });
 
   it("skips a pull request whose head is on a fork", async () => {
-    // `checkoutRepo` clones the BASE repo and asks for the head *branch name*,
-    // so a fork ref either fails to clone or silently resolves to a same-named
-    // base branch and reviews the wrong tree.
+    // Nobody asked for this run and the head is fork-controlled code, so it
+    // needs an explicit trigger (`bot:review` label or mention).
     await fire(syncPayload("chrisleekr", { headRepoFullName: "outsider/widgets" }));
 
     expect(mockDispatchWorkflowByName).not.toHaveBeenCalled();

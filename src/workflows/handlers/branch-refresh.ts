@@ -74,7 +74,7 @@ export function formatRefreshDirective(s: BranchStaleness): string {
       `## Branch state`,
       `\`${s.headRef}\` is **${String(s.commitsBehindBase)} commits behind** \`${s.baseRef}\`, but the head branch lives on a fork: the bot's installation token cannot push to it.`,
       ``,
-      `Do NOT attempt to rebase. Instead, post a top-level PR comment via \`gh pr comment\` asking the contributor to rebase their branch onto \`${s.baseRef}\` and force-push, then proceed with the rest of your task against the current (stale) head. Note in your final report that the review/resolve was performed against a stale branch and call out which findings might be invalidated by the rebase.`,
+      `Do NOT attempt to rebase. Proceed with the rest of your task against the current (stale) head. In your final report, ask the contributor to rebase their branch onto \`${s.baseRef}\` and force-push, note that the review/resolve was performed against a stale branch, and call out which findings might be invalidated by the rebase.`,
     ].join("\n");
   }
 

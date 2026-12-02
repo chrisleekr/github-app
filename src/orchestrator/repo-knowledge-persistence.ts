@@ -3,6 +3,7 @@ import type { SQL } from "bun";
 import { config } from "../config";
 import { requireDb } from "../db";
 import { logger } from "../logger";
+import type { ForkCheck } from "./fork-pr";
 
 interface RepoKnowledgeActions {
   readonly learnings: readonly {
@@ -29,11 +30,17 @@ export async function persistRepoKnowledge(
     readonly deliveryId: string;
     readonly daemonActions?: RepoKnowledgeActions;
     readonly appliedReviewLearningIds?: readonly string[];
+    /** Required to persist for PR executions. Absent or throwing means skip. */
+    readonly forkCheck?: ForkCheck;
   },
   db: SQL = requireDb(),
 ): Promise<void> {
-  const rows: { repo_owner: string; repo_name: string }[] = await db`
-    SELECT repo_owner, repo_name FROM executions WHERE delivery_id = ${input.deliveryId}
+  const rows: {
+    repo_owner: string;
+    repo_name: string;
+    context_json?: Record<string, unknown> | null;
+  }[] = await db`
+    SELECT repo_owner, repo_name, context_json FROM executions WHERE delivery_id = ${input.deliveryId}
   `;
   const execution = rows[0];
   if (execution === undefined) {
@@ -41,6 +48,38 @@ export async function persistRepoKnowledge(
   }
 
   const actions = input.daemonActions;
+  const prNumber =
+    execution.context_json?.["isPR"] === true ? execution.context_json["entityNumber"] : undefined;
+  if (typeof prNumber === "number") {
+    // Fork agents may be prompt-injected and review learnings are rendered to future agents as policy.
+    let skip = true;
+    try {
+      skip =
+        input.forkCheck === undefined ||
+        (await input.forkCheck({
+          owner: execution.repo_owner,
+          repo: execution.repo_name,
+          number: prNumber,
+        }));
+    } catch (err) {
+      logger.warn({ err, deliveryId: input.deliveryId }, "Fork check failed, skipping persistence");
+    }
+    if (skip) {
+      logger.info(
+        {
+          deliveryId: input.deliveryId,
+          skipped: true,
+          learnings: actions?.learnings.length ?? 0,
+          deletions: actions?.deletions.length ?? 0,
+          reviewLearningSaves: actions?.reviewLearningSaves?.length ?? 0,
+          reviewLearningDeletes: actions?.reviewLearningDeletes?.length ?? 0,
+          appliedReviewLearningIds: input.appliedReviewLearningIds?.length ?? 0,
+        },
+        "Skipped repo knowledge persistence for fork or unverified PR",
+      );
+      return;
+    }
+  }
   if (actions !== undefined && actions.learnings.length > 0) {
     const { saveRepoLearnings } = await import("./repo-knowledge");
     const saved = await saveRepoLearnings(

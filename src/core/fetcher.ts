@@ -55,6 +55,7 @@ const PR_FIRST_QUERY = `
         author { login }
         baseRefName
         headRefName
+        isCrossRepository
         headRefOid
         createdAt
         updatedAt
@@ -254,6 +255,7 @@ interface PrFirstQueryResult {
       author: { login: string };
       baseRefName: string;
       headRefName: string;
+      isCrossRepository: boolean;
       headRefOid: string;
       createdAt: string;
       updatedAt: string;
@@ -593,6 +595,7 @@ async function fetchPRData({
     reviewComments,
     changedFiles,
     headBranch: pr.headRefName,
+    isFork: pr.isCrossRepository,
     baseBranch: pr.baseRefName,
     headSha: pr.headRefOid,
   };

@@ -62,6 +62,27 @@ describe("scoped installation token mint", () => {
     expect(remove).toHaveBeenCalledTimes(1);
   });
 
+  it("passes narrowed permissions with the repository restriction and logs keys only", async () => {
+    await mintInstallationToken({
+      app: app as never,
+      installationId: 123,
+      repositoryName: "widgets",
+      permissions: { contents: "read", issues: "write" },
+      via: "workflowRunnerPayload",
+      log: log as never,
+    });
+
+    expect(createInstallationAccessToken).toHaveBeenCalledWith({
+      installation_id: 123,
+      repositories: ["widgets"],
+      permissions: { contents: "read", issues: "write" },
+    });
+    expect(log.info).toHaveBeenCalledWith(
+      expect.objectContaining({ fork_pr: true, scoped_permissions: ["contents", "issues"] }),
+      "Installation token minted",
+    );
+  });
+
   it("rejects a schema-invalid expiry", async () => {
     createInstallationAccessToken.mockResolvedValueOnce({
       data: { token: "ghs_scoped", expires_at: "not-a-timestamp" },

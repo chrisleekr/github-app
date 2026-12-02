@@ -8,15 +8,24 @@ import { describe, expect, it, mock } from "bun:test";
 import { runRebase } from "../../../../src/workflows/ship/scoped/rebase";
 
 function buildOctokit(opts: {
-  pr: { state: "open" | "closed"; merged?: boolean; base_ref: string; head_ref: string };
+  pr: {
+    state: "open" | "closed";
+    merged?: boolean;
+    base_ref: string;
+    head_ref: string;
+    head_repo?: string | null;
+  };
 }) {
   const get = mock(() =>
     Promise.resolve({
       data: {
         state: opts.pr.state,
         merged: opts.pr.merged === true,
-        base: { ref: opts.pr.base_ref },
-        head: { ref: opts.pr.head_ref },
+        base: { ref: opts.pr.base_ref, repo: { full_name: "o/r" } },
+        head: {
+          ref: opts.pr.head_ref,
+          repo: opts.pr.head_repo === null ? null : { full_name: opts.pr.head_repo ?? "o/r" },
+        },
       },
     }),
   );
@@ -36,6 +45,26 @@ function buildOctokit(opts: {
 }
 
 describe("runRebase", () => {
+  it.each([["evil/r"], [null]])(
+    "refuses a fork PR (head repo %p) before merging",
+    async (head_repo) => {
+      const fake = buildOctokit({
+        pr: { state: "open", base_ref: "main", head_ref: "feature", head_repo },
+      });
+      const runMerge = mock(() => Promise.resolve({ status: "merged" as const }));
+      const out = await runRebase({
+        octokit: fake.octokit,
+        owner: "o",
+        repo: "r",
+        pr_number: 5,
+        runMerge,
+      });
+      expect(out.kind).toBe("closed");
+      expect(runMerge).not.toHaveBeenCalled();
+      expect((fake.createComment.mock.calls[0]?.[0] as { body: string }).body).toContain("fork");
+    },
+  );
+
   it("returns up-to-date when the merge is a no-op", async () => {
     const fake = buildOctokit({
       pr: { state: "open", base_ref: "main", head_ref: "feature" },

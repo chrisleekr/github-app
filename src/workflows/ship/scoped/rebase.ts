@@ -68,9 +68,17 @@ export async function runRebase(input: RunRebaseInput): Promise<RebaseOutcome> {
     pull_number: input.pr_number,
   });
 
-  if (pr.data.state === "closed") {
+  // Why: a fork head branch does not exist on the base repo, but a base-repo branch of the same
+  // name does, so merging and pushing would rewrite an unrelated branch. Reported as "closed"
+  // (refused, nothing pushed) to keep the outcome union unchanged.
+  const isFork =
+    pr.data.head.repo === null || pr.data.head.repo.full_name !== pr.data.base.repo.full_name;
+
+  if (pr.data.state === "closed" || isFork) {
     const guarded = await safePostToGitHub({
-      body: `I'm not going to rebase a **${pr.data.merged ? "merged" : "closed"}** PR.`,
+      body: isFork
+        ? "I'm not going to rebase a PR from a fork."
+        : `I'm not going to rebase a **${pr.data.merged ? "merged" : "closed"}** PR.`,
       source: "system",
       callsite: "ship.scoped.rebase.closed",
       log,
@@ -87,7 +95,7 @@ export async function runRebase(input: RunRebaseInput): Promise<RebaseOutcome> {
         `ship.scoped.rebase.closed: post skipped after secret redaction (matchCount=${guarded.matchCount})`,
       );
     }
-    log.info({ comment_id: guarded.result.data.id }, "rebase refused (closed PR)");
+    log.info({ comment_id: guarded.result.data.id }, "rebase refused (closed or fork PR)");
     return { kind: "closed", comment_id: guarded.result.data.id };
   }
 

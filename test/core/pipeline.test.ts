@@ -9,7 +9,7 @@
  * observable in the rendered prompt, and the builder is a pure function.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -24,9 +24,12 @@ import { makeBotContext, makeFetchedData, makeSilentLogger } from "../factories"
 const executeAgentCalls: ExecuteAgentParams[] = [];
 /** When true, the stubbed agent blocks until its `signal` aborts (C3). */
 let agentWaitsForAbort = false;
+/** Runs inside the stubbed agent, to simulate files the agent leaves behind. */
+let onAgentRun: ((params: ExecuteAgentParams) => void) | undefined;
 
 const mockExecuteAgent = mock(async (params: ExecuteAgentParams): Promise<ExecutionResult> => {
   executeAgentCalls.push(params);
+  onAgentRun?.(params);
   if (agentWaitsForAbort && params.signal !== undefined) {
     const signal = params.signal;
     await new Promise<void>((resolve) => {
@@ -71,8 +74,9 @@ void mock.module("../../src/core/tracking-comment", () => ({
   updateTrackingComment: mock(() => Promise.resolve()),
 }));
 
+const mockResolveMcpServers = mock((..._args: unknown[]) => ({}));
 void mock.module("../../src/mcp/registry", () => ({
-  resolveMcpServers: mock(() => ({})),
+  resolveMcpServers: mockResolveMcpServers,
 }));
 
 const { runPipeline } = await import("../../src/core/pipeline");
@@ -112,6 +116,8 @@ const PR_FILES: FetchedData["changedFiles"] = [
 beforeEach(() => {
   executeAgentCalls.length = 0;
   agentWaitsForAbort = false;
+  onAgentRun = undefined;
+  mockResolveMcpServers.mockClear();
   mockCreateTrackingComment.mockClear();
   mockFinalizeTrackingComment.mockClear();
   mockCheckoutCleanup.mockClear();
@@ -162,6 +168,31 @@ describe("runPipeline: maxTurns (C2, final link)", () => {
     await runPipeline(ctx, { allowedTools: ["Read"] });
 
     expect(lastAgentCall().maxTurns).toBeUndefined();
+  });
+});
+
+describe("runPipeline: repo env vars", () => {
+  const envPath = join(workDir, ".env");
+  it("writes .env for a non-fork PR but never for a fork PR", async () => {
+    fetchedData = { ...makeFetchedData(), isFork: false };
+    await runPipeline(
+      makeBotContext({
+        isPR: true,
+        isFork: false,
+        envVars: { K: "v" },
+        skipTrackingComments: true,
+      }),
+      { allowedTools: ["Read"] },
+    );
+    expect(existsSync(envPath)).toBe(true);
+    rmSync(envPath, { force: true });
+    fetchedData = makeFetchedData();
+
+    await runPipeline(
+      makeBotContext({ isPR: true, isFork: true, envVars: { K: "v" }, skipTrackingComments: true }),
+      { allowedTools: ["Read"] },
+    );
+    expect(existsSync(envPath)).toBe(false);
   });
 });
 
@@ -494,5 +525,93 @@ describe("runPipeline: policy.warning (C7, direct-pipeline rail)", () => {
 
     const args = mockCreateTrackingComment.mock.calls[0] ?? [];
     expect(argsContainText(args, "failed validation")).toBe(false);
+  });
+});
+
+// ─── Fork hardening and artifacts-dir isolation ──────────────────────────────
+
+const SAVE_ACTION = JSON.stringify([{ type: "save", category: "setup", content: "learned" }]);
+
+function agentWritesActions(params: ExecuteAgentParams): void {
+  writeFileSync(join(params.artifactsDir ?? "", ".daemon-actions.json"), SAVE_ACTION);
+}
+
+describe("runPipeline: fork runs", () => {
+  it("treats an unknown fork flag on a PR as a fork", async () => {
+    fetchedData = makeFetchedData({ changedFiles: PR_FILES, baseBranch: "main" });
+    await runPipeline(makeBotContext({ isPR: true, skipTrackingComments: true }), {
+      allowedTools: ["Read"],
+    });
+
+    expect(lastAgentCall().ctx.isFork).toBe(true);
+    expect(lastAgentCall().installationToken).toBeUndefined();
+  });
+
+  it("withholds the token, drops daemon actions and keeps the capture list", async () => {
+    fetchedData = makeFetchedData({ changedFiles: PR_FILES, baseBranch: "main", isFork: true });
+    onAgentRun = agentWritesActions;
+    const result = await runPipeline(makeBotContext({ isPR: true, skipTrackingComments: true }), {
+      allowedTools: ["Read"],
+      captureFiles: ["REVIEW.md"],
+    });
+
+    expect(lastAgentCall().installationToken).toBeUndefined();
+    expect(lastAgentCall().captureFiles).toEqual(["REVIEW.md"]);
+    expect(result.daemonActions).toBeUndefined();
+    const ctxArg = mockResolveMcpServers.mock.calls[0]?.[0] as { isFork?: boolean };
+    expect(ctxArg.isFork).toBe(true);
+  });
+
+  it("keeps the token and daemon actions for a same-repo PR", async () => {
+    fetchedData = makeFetchedData({ changedFiles: PR_FILES, baseBranch: "main", isFork: false });
+    onAgentRun = agentWritesActions;
+    const result = await runPipeline(makeBotContext({ isPR: true, skipTrackingComments: true }), {
+      allowedTools: ["Read"],
+    });
+
+    expect(lastAgentCall().ctx.isFork).toBe(false);
+    expect(lastAgentCall().installationToken).toBe("ghs_test_token");
+    expect(result.daemonActions?.learnings).toEqual([{ category: "setup", content: "learned" }]);
+  });
+
+  it("never marks a non-PR as a fork", async () => {
+    await runPipeline(makeBotContext({ isPR: false, skipTrackingComments: true }), {
+      allowedTools: ["Read"],
+    });
+
+    expect(lastAgentCall().ctx.isFork).toBeUndefined();
+    expect(lastAgentCall().installationToken).toBe("ghs_test_token");
+  });
+});
+
+describe("runPipeline: daemon actions location", () => {
+  it("ignores a .daemon-actions.json committed in the checkout", async () => {
+    const planted = join(workDir, ".daemon-actions.json");
+    writeFileSync(planted, SAVE_ACTION);
+    try {
+      const result = await runPipeline(
+        makeBotContext({ isPR: false, skipTrackingComments: true }),
+        {
+          allowedTools: ["Read"],
+        },
+      );
+      expect(result.daemonActions).toBeUndefined();
+      const opts = mockResolveMcpServers.mock.calls[0]?.[3] as { actionsFile?: string };
+      expect(opts.actionsFile).toBe(`${workDir}-artifacts/.daemon-actions.json`);
+    } finally {
+      rmSync(planted, { force: true });
+    }
+  });
+
+  it("rejects a captured file that is a symlink", async () => {
+    onAgentRun = (params) => {
+      symlinkSync("/etc/hosts", join(params.artifactsDir ?? "", "REVIEW.md"));
+    };
+    const result = await runPipeline(makeBotContext({ isPR: false, skipTrackingComments: true }), {
+      allowedTools: ["Read"],
+      captureFiles: ["REVIEW.md"],
+    });
+
+    expect(result.capturedFiles).toBeUndefined();
   });
 });

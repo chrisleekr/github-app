@@ -65,6 +65,14 @@ export function handleIssueComment(
     return;
   }
 
+  // The owner check alone lets anyone who can comment on a public repo start a run on this
+  // deployment's credentials. Labels and issues already gate on the sender the same way.
+  const senderAuth = isOwnerAllowed(senderLogin, log);
+  if (!senderAuth.allowed) {
+    log.info({ reason: senderAuth.reason }, "issue_comment dropped, commenter not allowlisted");
+    return;
+  }
+
   if (payload.installation === undefined) return;
 
   const installationId = payload.installation.id;
