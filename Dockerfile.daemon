@@ -76,8 +76,6 @@ ARG CLAUDE_CODE_VERSION=2.1.333
 # postinstall to replace the bin/claude.exe placeholder with the native
 # binary, so allow it explicitly. `claude --version` fails the build if the
 # binary is still not executable.
-# The block is kept for the agent's own `npm install` in target repos: running
-# a dependency's lifecycle scripts is opt-in there too (`--allow-scripts=<pkg>`).
 # The version is validated before it reaches npm: `--build-arg
 # CLAUDE_CODE_VERSION=` would otherwise expand to `...@`, which npm-package-arg
 # resolves to the `*` range and silently installs whatever is newest, dropping
@@ -415,6 +413,9 @@ COPY --from=development --chown=bun:bun /app/src/db/migrations ./src/db/migratio
 # Production node_modules (runtime dependencies only).
 COPY --from=deps --chown=bun:bun /app/node_modules ./node_modules
 
+# npm 12 (installed in the shared base) blocks dependency install scripts. The
+# block is kept for the agent's own `npm install` in target repos: running a
+# dependency's lifecycle scripts is opt-in (`--allow-scripts=<pkg>`).
 USER bun
 # No HTTP port; K8s probes own liveness/readiness via the daemon registry.
 CMD ["bun", "run", "dist/daemon/main.js"]
