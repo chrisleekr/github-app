@@ -34,6 +34,8 @@ The two images intentionally diverge after the shared base because their cost an
 | `daemon-tools` | `base`         | Installs the full toolchain, kubectl, helm, terraform, kustomize, k9s, stern, argocd, flux, tflint, yq, aws-cli, gcloud, docker CLI, go, rust, poetry, gh, azure-cli, and bakes `daemon-capabilities.static.json` for fast startup. |
 | `production`   | `daemon-tools` | Copies `dist/` and production `node_modules/`. Runs as `bun`.                                                                                                                                                                       |
 
+npm 12 blocks dependency install scripts by default, and the daemon keeps that default for the agent's own `npm install` in target repos. Packages that need a lifecycle script (`node-gyp` builds, binary fetchers) install but stay unbuilt unless the run passes `--allow-scripts=<pkg>`.
+
 Tool versions are parameterised by `ARG` (`KUBECTL_VERSION`, `HELM_VERSION`, etc.) and bumped together by Renovate/Dependabot. `trivy-scan.yml` re-scans the published images daily for CVE regressions.
 
 ## Build

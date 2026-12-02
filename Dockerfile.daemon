@@ -76,6 +76,8 @@ ARG CLAUDE_CODE_VERSION=2.1.333
 # postinstall to replace the bin/claude.exe placeholder with the native
 # binary, so allow it explicitly. `claude --version` fails the build if the
 # binary is still not executable.
+# The block is kept for the agent's own `npm install` in target repos: running
+# a dependency's lifecycle scripts is opt-in there too (`--allow-scripts=<pkg>`).
 # The version is validated before it reaches npm: `--build-arg
 # CLAUDE_CODE_VERSION=` would otherwise expand to `...@`, which npm-package-arg
 # resolves to the `*` range and silently installs whatever is newest, dropping
