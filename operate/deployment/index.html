@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -2308,8 +2308,8 @@
 <tbody>
 <tr>
 <td><code>base</code></td>
-<td><code>oven/bun:1.4.4</code></td>
-<td>Installs Node.js from NodeSource (major pinned in the Dockerfile, currently 26) for the Claude Code CLI, npm 11, <code>curl</code>, <code>git</code>, <code>@anthropic-ai/claude-code</code> globally (pinned via the <code>CLAUDE_CODE_VERSION</code> ARG), plus targeted OS CVE upgrades.</td>
+<td><code>oven/bun:1.4.5</code></td>
+<td>Installs Node.js from NodeSource (major pinned in the Dockerfile, currently 26) for the Claude Code CLI, npm 12, <code>curl</code>, <code>git</code>, <code>@anthropic-ai/claude-code</code> globally (pinned via the <code>CLAUDE_CODE_VERSION</code> ARG), plus targeted OS CVE upgrades.</td>
 </tr>
 <tr>
 <td><code>development</code></td>
@@ -2362,6 +2362,7 @@
 </tr>
 </tbody>
 </table>
+<p>npm 12 blocks dependency install scripts by default, and the daemon keeps that default for the agent's own <code>npm install</code> in target repos. Packages that need a lifecycle script (<code>node-gyp</code> builds, binary fetchers) install but stay unbuilt unless the run passes <code>--allow-scripts=&lt;pkg&gt;</code>.</p>
 <p>Tool versions are parameterised by <code>ARG</code> (<code>KUBECTL_VERSION</code>, <code>HELM_VERSION</code>, etc.) and bumped together by Renovate/Dependabot. <code>trivy-scan.yml</code> re-scans the published images daily for CVE regressions.</p>
 <h2 id="build">Build<a class="headerlink" href="#build" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>bun<span class="w"> </span>run<span class="w"> </span>docker:build:orchestrator<span class="w">   </span><span class="c1"># → chrisleekr/github-app:local-orchestrator</span>
@@ -2444,7 +2445,7 @@
 <tbody>
 <tr>
 <td><code>@anthropic-ai/sdk</code></td>
-<td><code>1.5.0</code></td>
+<td><code>1.15.0</code></td>
 <td>Pins one copy of sdk 1.x shared by <code>@anthropic-ai/claude-agent-sdk</code> (peer <code>&gt;=0.93.0</code>) and <code>@anthropic-ai/bedrock-sdk</code> 1.x (<code>&gt;=1.0.0 &lt;2</code>). It sends API version <code>2026-10-21</code>, which Bedrock accepts only for Claude 4.7 and later, so the Bedrock aliases target 5.5 models. See <a href="https://platform.claude.com/docs/en/api/versioning">API versioning</a>.</td>
 <td>A single copy resolves without it.</td>
 </tr>
@@ -2456,37 +2457,49 @@
 </tr>
 <tr>
 <td><code>express-rate-limit</code></td>
-<td><code>8.7.1</code></td>
+<td><code>8.7.5</code></td>
 <td>GHSA-46wh-pxpv-q5gq / CVE-2026-30827 IPv4-mapped IPv6 rate-limit bypass (fixed 8.2.2). Reached via <code>@modelcontextprotocol/sdk</code> (<code>^8.2.1</code>).</td>
 <td><code>@modelcontextprotocol/sdk</code> declares <code>express-rate-limit &gt;= 8.2.2</code>.</td>
 </tr>
 <tr>
 <td><code>fast-uri</code></td>
-<td><code>3.1.9</code></td>
-<td>GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h, GHSA-333x-w4r6-6crp (fixed 3.1.9), GHSA-5jgf-p345-68v8 / CVE-2026-75931, GHSA-f65p-4m7j-42xc / CVE-2026-75975, GHSA-fph4-wmhf-6fwf / CVE-2026-75899, GHSA-jqff-g426-hqxp / CVE-2026-76172 host confusion and SSRF (fixed 3.1.6), plus earlier 3.x fixes. Reached via <code>ajv</code> (<code>^3.0.1</code>), three copies under <code>@modelcontextprotocol/sdk</code>, <code>ajv-formats</code> and <code>@commitlint/config-validator</code>. Stay on 3.x: a 4.x pin is outside <code>ajv</code>'s range.</td>
-<td><code>ajv</code> declares <code>fast-uri &gt;= 3.1.9</code>.</td>
+<td><code>4.2.4</code></td>
+<td>GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h, GHSA-333x-w4r6-6crp (fixed 3.1.9), GHSA-5jgf-p345-68v8 / CVE-2026-75931, GHSA-f65p-4m7j-42xc / CVE-2026-75975, GHSA-fph4-wmhf-6fwf / CVE-2026-75899, GHSA-jqff-g426-hqxp / CVE-2026-76172 host confusion and SSRF (fixed 3.1.6), plus earlier 3.x fixes. Reached via <code>ajv</code> (<code>^3.0.1</code>), three copies under <code>@modelcontextprotocol/sdk</code>, <code>ajv-formats</code> and <code>@commitlint/config-validator</code>. Pinned to 4.x, outside <code>ajv</code>'s <code>^3.0.1</code> range, to track the newest major: no advisory needs it (3.1.9 is patched for every advisory listed), and 4.x keeps the CommonJS <code>parse</code>, <code>resolve</code> and <code>serialize</code> that <code>ajv</code> calls.</td>
+<td><code>ajv</code> declares <code>fast-uri</code> <code>^4</code>. Dropping it earlier falls back to 3.x, a major downgrade.</td>
 </tr>
 <tr>
 <td><code>fast-xml-parser</code></td>
-<td><code>5.11.2</code></td>
+<td><code>5.12.1</code></td>
 <td>GHSA-gh4j-gqv2-49f6 / CVE-2026-41650 XMLBuilder comment and CDATA injection (fixed 5.7.0) and GHSA-8r6m-32jq-jx6q / CVE-2026-73569 repeated-DOCTYPE entity-limit reset (fixed 5.10.1). Reached via <code>@aws-sdk/xml-builder</code> (exact <code>5.5.8</code>).</td>
 <td><code>@aws-sdk/xml-builder</code> declares <code>fast-xml-parser &gt;= 5.10.1</code>.</td>
 </tr>
 <tr>
 <td><code>hono</code></td>
-<td><code>4.13.13</code></td>
+<td><code>4.13.23</code></td>
 <td>GHSA-gqvv-2mrq-wpjv / CVE-2026-84365, GHSA-g6gw-c38x-mqfc / CVE-2026-84364, GHSA-crvj-82cr-hjcx / CVE-2026-84363 (fixed 4.13.5), plus earlier 4.12.x fixes. Reached via <code>@modelcontextprotocol/sdk</code> (<code>^4.11.4</code>) and <code>@hono/node-server</code> (peer <code>^4</code>).</td>
 <td>Both parents declare <code>hono &gt;= 4.13.5</code>.</td>
 </tr>
 <tr>
 <td><code>ip-address</code></td>
-<td><code>10.7.5</code></td>
+<td><code>10.7.7</code></td>
 <td>CVE-2026-69192 SSRF (fixed 10.3.1). Reached via <code>express-rate-limit</code> (<code>^10.2.0</code>) and <code>socks</code> (<code>^10.0.1</code>), which resolved two separate copies before the pin.</td>
 <td>Both parents declare <code>ip-address &gt;= 10.3.1</code>.</td>
 </tr>
 <tr>
+<td><code>path-to-regexp</code></td>
+<td><code>9.0.0</code></td>
+<td>Tracks the newest major, outside <code>router</code>'s <code>^8.0.0</code> range. No advisory needs 9.x: GHSA-27v5-c462-wpq7 and GHSA-j3q9-mxjg-w52f are fixed in 8.4.0. <code>router</code>'s <code>pathRegexp.match(path, {decode, end, sensitive, trailing})</code> call works against 9.0.0. Reached via <code>router</code> (<code>^8.0.0</code>) under <code>express</code>.</td>
+<td><code>router</code> declares <code>path-to-regexp</code> <code>^9</code>. Dropping it earlier falls back to 8.x, a major downgrade.</td>
+</tr>
+<tr>
+<td><code>protobufjs</code></td>
+<td><code>8.8.1</code></td>
+<td>Tracks the newest major, outside <code>onnxruntime-web</code>'s <code>^7.2.4</code> range. No advisory needs 8.x: every listed 7.x advisory is fixed by 7.6.5. In <code>onnxruntime-web</code>'s dist only the WebGL build requires it, and <code>@huggingface/transformers</code> runs on <code>onnxruntime-node</code> server-side. Reached via <code>onnxruntime-web</code> (<code>^7.2.4</code>) under <code>@huggingface/transformers</code>.</td>
+<td><code>onnxruntime-web</code> declares <code>protobufjs</code> <code>^8</code>. Dropping it earlier falls back to 7.x, a major downgrade.</td>
+</tr>
+<tr>
 <td><code>undici</code></td>
-<td><code>8.12.3</code></td>
+<td><code>8.14.0</code></td>
 <td>GHSA-xjj6-f33q-929c / CVE-2026-109869, GHSA-4qv8-2p9j-2685 / CVE-2026-109924, GHSA-f72v-6w45-q472 / CVE-2026-109841 (fixed 8.12.2). Reached via <code>@kubernetes/client-node</code> (<code>^8.7.0</code>).</td>
 <td><code>@kubernetes/client-node</code> declares <code>undici &gt;= 8.12.2</code>.</td>
 </tr>
