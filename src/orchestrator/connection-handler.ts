@@ -89,8 +89,16 @@ import { sendError, type WsConnectionData } from "./ws-connection";
 const connections = new Map<string, ServerWebSocket<WsConnectionData>>();
 const daemonInfoMap = new Map<string, DaemonInfo>();
 const heartbeatTimers = new Map<string, HeartbeatState>();
-// Why: narrowed fork tokens are single-use, so they are revoked when the job result arrives.
-const forkTokensByOffer = new Map<string, string>();
+// Why: narrowed fork tokens are single-use, so they are revoked on job result, accept failure, or owner disconnect.
+const forkTokensByOffer = new Map<string, { token: string; daemonId: string }>();
+
+// Why: one place drops the map entry and revokes, so no exit path can leak a live token.
+function revokeForkToken(offerId: string, daemonId: string): void {
+  const entry = forkTokensByOffer.get(offerId);
+  if (entry === undefined) return;
+  forkTokensByOffer.delete(offerId);
+  void revokeInstallationTokenValue(entry.token, logger, { offerId, daemonId });
+}
 const disconnectCleanups = new Set<Promise<void>>();
 const disconnectCleanupsByDaemon = new Map<string, Promise<void>>();
 const registrationTransitionsByDaemon = new Map<string, Promise<void>>();
@@ -223,6 +231,15 @@ function startDisconnectNotifications(daemonId: string, workflowRunIds: readonly
  * `startDisconnectNotifications`.
  */
 async function cleanupAfterDisconnect(daemonId: string): Promise<void> {
+  // Why: a daemon that vanished before job:result never triggers handleResult, so its fork tokens would stay live.
+  try {
+    for (const [offerId, entry] of [...forkTokensByOffer]) {
+      if (entry.daemonId === daemonId) revokeForkToken(offerId, daemonId);
+    }
+  } catch (err) {
+    logger.error({ err, daemonId }, "Failed to revoke fork tokens after daemon disconnect");
+  }
+
   try {
     const failed = await failDisconnectedDaemon(daemonId);
     startDisconnectNotifications(daemonId, failed.workflowRunIds);
@@ -1053,7 +1070,7 @@ async function handleAccept(
               via: "handleAccept",
               log: logger,
             }));
-      if (isFork === true) forkTokensByOffer.set(offerId, token);
+      if (isFork === true) forkTokensByOffer.set(offerId, { token, daemonId });
     }
 
     // Gate 2: resolve `.github-app.yaml` into the agent knobs shipped with
@@ -1164,6 +1181,7 @@ async function handleAccept(
     });
   } catch (err) {
     logger.error({ err, offerId, daemonId }, "Failed to mint installation token for job");
+    revokeForkToken(offerId, daemonId);
     await markExecutionFailed(offer.deliveryId, "Failed to mint installation token");
     await decrementDaemonActiveJobs(daemonId);
     decrementActiveCount();
@@ -1513,10 +1531,16 @@ async function handleResult(
   msg: Extract<DaemonMessage, { type: "job:result" }>,
 ): Promise<void> {
   const offerId = msg.id;
-  const forkToken = forkTokensByOffer.get(offerId);
-  if (forkToken !== undefined) {
-    forkTokensByOffer.delete(offerId);
-    void revokeInstallationTokenValue(forkToken, logger, { offerId, daemonId });
+  const forkEntry = forkTokensByOffer.get(offerId);
+  if (forkEntry !== undefined) {
+    if (forkEntry.daemonId === daemonId) {
+      revokeForkToken(offerId, daemonId);
+    } else {
+      logger.warn(
+        { offerId, daemonId, ownerDaemonId: forkEntry.daemonId },
+        "job:result for a fork offer from a daemon that did not accept it, token kept",
+      );
+    }
   }
   const actualDeliveryId = await resolveDeliveryId(offerId, daemonId, msg.payload.deliveryId);
 
