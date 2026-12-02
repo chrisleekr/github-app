@@ -137,6 +137,9 @@ const mockCreateInstallationAccessToken = mock(() =>
   Promise.resolve({ data: { token: "ghs_fork_scoped", expires_at: "2099-01-01T00:00:00Z" } }),
 );
 
+// Counts fork-token revocations: the real revoke path calls `octokit.request("DELETE /installation/token")`.
+const mockOctokitRequest = mock(() => Promise.resolve({}));
+
 function makeAcceptOctokit(): unknown {
   return {
     auth: mockAuth,
@@ -196,6 +199,7 @@ void mock.module("octokit", () => ({
   Octokit: class MockOctokit {
     constructor(public options: unknown) {}
     rest = (makeAcceptOctokit() as { rest: unknown }).rest;
+    request = mockOctokitRequest;
     // Real octokit `Octokit` exposes a static `plugin`; observableOctokit()
     // (#170) calls it. Return the class so `new App({ Octokit })` stays valid.
     static plugin() {
@@ -439,6 +443,7 @@ function resetAllMocks(): void {
     mockAuth,
     mockGetInstallationOctokit,
     mockCreateInstallationAccessToken,
+    mockOctokitRequest,
   ]) {
     m.mockClear();
   }
@@ -1888,6 +1893,104 @@ describe("handleDaemonMessage - job:accept resolves the per-repo policy", () => 
     });
     expect(payload.installationToken).toBe("ghs_fork_scoped");
     expect((payload.context as Record<string, unknown>).isFork).toBe(true);
+  });
+
+  /** Dispatch and accept one fork PR offer, leaving the minted fork token live. */
+  async function acceptForkOffer(
+    daemonId: string,
+  ): Promise<{ ws: ReturnType<typeof makeFakeWs>; offerId: string }> {
+    prHeadRepo = { full_name: "attacker/test-repo" };
+    mockGetRepoInstallation.mockImplementation(() =>
+      Promise.resolve({
+        data: { id: 123, permissions: { contents: "write", metadata: "read" } },
+      }),
+    );
+    const ws = makeFakeWs();
+    await registerDaemon(ws, daemonId);
+    const { dispatchJob: realDispatch } = await import("../../src/orchestrator/job-dispatcher");
+    mockGetActiveDaemons.mockImplementation(() => Promise.resolve([daemonId]));
+    await realDispatch({
+      kind: "legacy" as const,
+      deliveryId: `del-${daemonId}`,
+      repoOwner: "test-owner",
+      repoName: "test-repo",
+      entityNumber: 1,
+      isPR: true,
+      eventName: "issue_comment",
+      triggerUsername: "user1",
+      labels: [],
+      triggerBodyPreview: "",
+      enqueuedAt: Date.now(),
+      retryCount: 0,
+    });
+    const offerId = extractOfferId(ws);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handleDaemonMessage(ws as any, {
+      type: "job:accept",
+      id: offerId,
+      timestamp: Date.now(),
+      payload: {},
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    return { ws, offerId };
+  }
+
+  function sendResult(ws: ReturnType<typeof makeFakeWs>, offerId: string, daemonId: string): void {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handleDaemonMessage(ws as any, {
+      type: "job:result",
+      id: offerId,
+      timestamp: Date.now(),
+      payload: {
+        success: true,
+        deliveryId: `del-${daemonId}`,
+        costUsd: 0,
+        durationMs: 1,
+        numTurns: 1,
+      },
+    });
+  }
+
+  it("fork PR accept revokes the minted token when accept fails after the mint", async () => {
+    mockGetRepoEnvVars.mockImplementationOnce(() => Promise.reject(new Error("db down")));
+    await acceptForkOffer("daemon-fork-fail");
+
+    expect(mockMarkExecutionFailed).toHaveBeenCalledWith(
+      "del-daemon-fork-fail",
+      "Failed to mint installation token",
+    );
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("fork PR token is revoked when the accepting daemon disconnects before job:result", async () => {
+    const { ws } = await acceptForkOffer("daemon-fork-drop");
+    expect(mockOctokitRequest).not.toHaveBeenCalled();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handleWsClose(ws as any, 1006, "gone");
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("fork PR token is kept when job:result comes from a different daemon", async () => {
+    const { offerId } = await acceptForkOffer("daemon-fork-owner");
+    const otherWs = makeFakeWs();
+    await registerDaemon(otherWs, "daemon-fork-other");
+
+    sendResult(otherWs, offerId, "daemon-fork-other");
+    await new Promise((r) => setTimeout(r, 80));
+
+    expect(mockOctokitRequest).not.toHaveBeenCalled();
+  });
+
+  it("fork PR token is revoked when job:result comes from the accepting daemon", async () => {
+    const { ws, offerId } = await acceptForkOffer("daemon-fork-result");
+
+    sendResult(ws, offerId, "daemon-fork-result");
+    await new Promise((r) => setTimeout(r, 80));
+
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
   });
 
   it("fork PR accept refuses a fork PR when ALLOWED_OWNERS is unset", async () => {
