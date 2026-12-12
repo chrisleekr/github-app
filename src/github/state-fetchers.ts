@@ -296,23 +296,27 @@ export async function getPrDiff(deps: GithubStateDeps, prNumber: number): Promis
   );
 }
 
+// Keeps the file list inside MAX_TEXT_BYTES; an entry with a 120-character path serialises to about 190 bytes.
+const MAX_LISTED_FILES = 250;
+
 export async function getPrFiles(
   deps: GithubStateDeps,
   prNumber: number,
   path?: string,
 ): Promise<string> {
+  // Paginated so files past the first 100 can be listed and looked up. GitHub caps this endpoint at 3000 files.
+  const files = await retryWithBackoff(
+    () =>
+      deps.octokit.paginate(deps.octokit.rest.pulls.listFiles, {
+        owner: deps.owner,
+        repo: deps.repo,
+        pull_number: prNumber,
+        per_page: 100,
+      }),
+    { log: deps.log, op: "github.state.pr_files" },
+  );
   // Why: the whole-PR diff is capped, so a caller without git (fork runs) reads each file's patch by path to cover the rest.
   if (path !== undefined) {
-    const files = await retryWithBackoff(
-      () =>
-        deps.octokit.paginate(deps.octokit.rest.pulls.listFiles, {
-          owner: deps.owner,
-          repo: deps.repo,
-          pull_number: prNumber,
-          per_page: 100,
-        }),
-      { log: deps.log, op: "github.state.pr_file_patch" },
-    );
     const file = files.find((f) => f.filename === path);
     if (file === undefined) return serialize({ pr_number: prNumber, path, found: false });
     // GitHub omits `patch` for binary files and very large diffs.
@@ -333,21 +337,11 @@ export async function getPrFiles(
       MAX_DIFF_BYTES + 4_000,
     );
   }
-  const result = await retryWithBackoff(
-    () =>
-      deps.octokit.rest.pulls.listFiles({
-        owner: deps.owner,
-        repo: deps.repo,
-        pull_number: prNumber,
-        per_page: 100,
-      }),
-    { log: deps.log, op: "github.state.pr_files" },
-  );
   return serialize({
     pr_number: prNumber,
-    file_count: result.data.length,
-    page_size_capped_at: 100,
-    files: result.data.map((f) => ({
+    file_count: files.length,
+    files_truncated: files.length > MAX_LISTED_FILES,
+    files: files.slice(0, MAX_LISTED_FILES).map((f) => ({
       filename: f.filename,
       status: f.status,
       additions: f.additions,
@@ -462,7 +456,7 @@ export const GITHUB_STATE_TOOLS: readonly LLMTool[] = [
   {
     name: "get_pr_files",
     description:
-      "List the files changed in a PR with status (added/modified/removed/renamed) and per-file additions/deletions/changes. Up to 100 files. Use to size a PR (file count, breadth of change), reason about scope, or check whether a specific path was touched. Cheaper than get_pr_diff.",
+      "List the files changed in a PR with status (added/modified/removed/renamed) and per-file additions/deletions/changes. Up to 250 files; `files_truncated` says when more exist. Use to size a PR (file count, breadth of change), reason about scope, or check whether a specific path was touched. Cheaper than get_pr_diff.",
     input_schema: {
       type: "object",
       properties: {
