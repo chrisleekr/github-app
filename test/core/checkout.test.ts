@@ -49,7 +49,10 @@ async function buildBareFixture(): Promise<string> {
   await $`git -C ${seedDir} checkout -q -b feat/x`;
   await $`git -C ${seedDir} commit --allow-empty -m head-only -q`;
   await $`git -C ${seedDir} checkout -q main`;
-  await $`git -C ${seedDir} commit --allow-empty -m base-only -q`;
+  // A base-branch symlink is materialised by the initial clone checkout, so a fork clone must already have core.symlinks=false.
+  await $`ln -s /etc/hosts ${join(seedDir, "base-link")}`;
+  await $`git -C ${seedDir} add base-link`;
+  await $`git -C ${seedDir} commit -m base-only -q`;
 
   // Commit reachable from no branch, exposed only as refs/pull/7/head like a fork PR
   await $`git -C ${seedDir} checkout -q --detach`;
@@ -291,6 +294,8 @@ describe("checkoutRepo fork PRs", () => {
     const res = await $`git -C ${workDir} push --dry-run origin HEAD`.quiet().nothrow();
     expect(res.exitCode).not.toBe(0);
     expect(lstatSync(join(workDir, "evil-link")).isSymbolicLink()).toBe(false);
+    expect(lstatSync(join(workDir, "base-link")).isSymbolicLink()).toBe(false);
+    expect((await $`git -C ${workDir} config --local core.symlinks`.text()).trim()).toBe("false");
     const helper = await $`git -C ${workDir} config --local --get credential.helper`
       .quiet()
       .nothrow();
@@ -307,5 +312,9 @@ describe("checkoutRepo fork PRs", () => {
     cleanups.push(cleanup);
 
     expect(await Bun.file(`${workDir}.cred.sh`).exists()).toBe(true);
+    const symlinks = await $`git -C ${workDir} config --local --get core.symlinks`
+      .quiet()
+      .nothrow();
+    expect(symlinks.stdout.toString().trim()).not.toBe("false");
   });
 });

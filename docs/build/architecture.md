@@ -310,7 +310,7 @@ The agent executor (`src/core/executor.ts:271#useCacheableLayout`) supports two 
 
 The `cacheable` layout splits the prompt by trust:
 
-- **Trusted scaffolding** (`security_directive`, `freshness_directive`, workflow steps, commit / CAPABILITIES boilerplate) → `systemPrompt.append`. Built by `buildPromptParts()` in `src/core/prompt-builder.ts:498#buildPromptParts`. Byte-identical across jobs of the same shape, so the system-prompt prefix becomes a stable cache key.
+- **Trusted scaffolding** (`security_directive`, `freshness_directive`, workflow steps, commit / CAPABILITIES boilerplate) → `systemPrompt.append`. Built by `buildPromptParts()` in `src/core/prompt-builder.ts:523#buildPromptParts`. Byte-identical across jobs of the same shape, so the system-prompt prefix becomes a stable cache key.
 - **Attacker-influenceable data** (`formatted_context` with title / body / comments, `<untrusted_*>` spotlight blocks with per-call nonce, per-call metadata like delivery ID) → user-role message.
 - **Dynamic preset sections** stripped via `excludeDynamicSections: true`.
 
@@ -370,7 +370,7 @@ an attacker-chosen commit's config one flag-flip away from the policy the bot
 enforces.
 
 That verdict comment is still a GitHub write, so its handler
-(`src/webhook/events/pull-request.ts:138#handlePullRequestConfigCheck`) honours
+(`src/webhook/events/pull-request.ts:139#handlePullRequestConfigCheck`) honours
 the repo-wide `enabled: false` master switch via `loadRepoPolicy` before calling
 into `pr-check.ts`. Only that switch, never the full Gate-1 rule set: the passive
 `triggers.*` filters exist to stop the bot _acting_ on a pull request, and

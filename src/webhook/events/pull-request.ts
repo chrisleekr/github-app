@@ -6,6 +6,7 @@ import { upsertTarget } from "../../db/queries/conversation-store";
 import { createChildLogger, logger } from "../../logger";
 import { loadRepoPolicy, policyForWorkflow } from "../../repo-config/effective";
 import { runPrConfigCheck } from "../../repo-config/pr-check";
+import { resolveSelfLogin } from "../../utils/bot-identity";
 import { dispatchByLabel, dispatchWorkflowByName } from "../../workflows/dispatcher";
 import { dispatchCanonicalCommand } from "../../workflows/ship/command-dispatch";
 import { fireReactor } from "../../workflows/ship/reactor-bridge";
@@ -197,17 +198,21 @@ export function handlePullRequestConfigCheck(
 
 /**
  * App mode: the sender is the bot or it is not. PAT mode: the pusher is the PAT
- * owner for bot and manual pushes alike, so the sender cannot separate them and
- * the head commit author is the remaining signal. It is forgeable, but only by
- * someone who can already push. A lookup failure answers "not a self push",
- * which fails toward human_took_over.
+ * owner for bot and manual pushes alike, so the head commit author is the
+ * separating signal (forgeable, but only by someone who can already push). The
+ * sender is checked too only when our login is known: if `GET /user` failed,
+ * requiring it would label every bot push human and end ship permanently. A
+ * commit lookup failure answers "not a self push", toward human_took_over.
  */
 async function isBotPush(
   octokit: Octokit,
   payload: PullRequestEvent & { action: "synchronize" },
 ): Promise<boolean> {
-  if (!(await isSelfPush(payload.sender, logger))) return false;
-  if (config.githubPersonalAccessToken === undefined) return true;
+  if (config.githubPersonalAccessToken === undefined) return isSelfPush(payload.sender, logger);
+  const selfLogin = await resolveSelfLogin();
+  if (selfLogin !== null && payload.sender.login.toLowerCase() !== selfLogin.toLowerCase()) {
+    return false;
+  }
   try {
     const { data: commit } = await octokit.rest.repos.getCommit({
       owner: payload.repository.owner.login,

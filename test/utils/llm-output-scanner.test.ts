@@ -65,6 +65,8 @@ describe("llm output scanner scan modes", () => {
 
     for (const call of calls) {
       expect(call.system).toContain("head_sha, base_sha, or commit_sha");
+      expect(call.system).toContain("ends in _id");
+      expect(call.system).not.toContain("and UUIDs");
       expect(call.system).toContain("Hex strings anywhere else");
     }
   });

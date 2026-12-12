@@ -1008,4 +1008,28 @@ describe("fork PR prompt", () => {
     expect(same).not.toContain("FORK PR");
     expect(same).toContain("git diff origin/develop...HEAD");
   });
+
+  it("omits every shell, git and CLAUDE.md authority instruction in both layouts", () => {
+    const data = makePrData({ baseBranch: "develop" });
+    const forbidden = [
+      "Bash(",
+      "git push",
+      "git commit",
+      "follow these files",
+      "CLAUDE.md file(s)",
+    ];
+    const outputs = (isFork: boolean): string[] => {
+      const ctx = makeBotContext({ isPR: true, isFork });
+      const parts = buildPromptParts(ctx, data, 1);
+      return [buildPrompt(ctx, data, 1), parts.append, parts.userMessage];
+    };
+
+    for (const out of outputs(true)) {
+      for (const needle of forbidden) expect(out).not.toContain(needle);
+    }
+    const [legacy, append] = outputs(false);
+    for (const out of [legacy, append]) {
+      for (const needle of forbidden) expect(out).toContain(needle);
+    }
+  });
 });

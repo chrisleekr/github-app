@@ -74,7 +74,9 @@ export async function checkoutRepo(
     // A fork head branch does not exist on the base repo, so clone the base branch and fetch the PR ref below.
     const isFork = ctx.isPR && ctx.isFork === true;
     const cloneBranch = isFork ? (baseBranch ?? ctx.baseBranch ?? ctx.defaultBranch) : branch;
-    await $`git clone --depth=${config.cloneDepth} --branch=${cloneBranch} --single-branch -c credential.helper=${helperPath} ${repoUrl} ${workDir}`;
+    // Fork symlinks are written as plain files from the first checkout: a base-branch symlink materialised by the clone would survive a later config change.
+    const symlinkArgs = isFork ? ["-c", "core.symlinks=false"] : [];
+    await $`git clone --depth=${config.cloneDepth} --branch=${cloneBranch} --single-branch -c credential.helper=${helperPath} ${symlinkArgs} ${repoUrl} ${workDir}`;
     if (isFork) {
       await $`git -C ${workDir} fetch --depth=${config.cloneDepth} origin pull/${ctx.entityNumber}/head`;
       // Done before any file is written so a filter driver run by checkout cannot ask for the token.
@@ -85,8 +87,6 @@ export async function checkoutRepo(
       await $`git -C ${workDir} config --unset credential.helper`;
       // eslint-disable-next-line security/detect-non-literal-fs-filename
       await rm(helperPath, { force: true });
-      // Fork symlinks are written as plain files, so no link in the checkout can point a recursive Grep or Glob at host paths.
-      await $`git -C ${workDir} config core.symlinks false`;
       // checkout -B (not fetch into <head>:<head>) so a fork PR from `main` into `main` does not hit the checked-out branch
       await $`git -C ${workDir} checkout -q -B ${branch} FETCH_HEAD`;
     }

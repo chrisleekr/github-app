@@ -73,6 +73,8 @@ interface BuildCtxOptions {
   postHeadSha?: string;
   reviewComments?: { in_reply_to_id?: number; user?: { login?: string; type?: string } }[];
   targetType?: "pr" | "issue";
+  /** Head repo full name; null models a deleted fork. Defaults to the base repo. */
+  headRepo?: string | null;
 }
 
 function buildCtx(opts: BuildCtxOptions = {}): WorkflowRunContext & {
@@ -91,7 +93,7 @@ function buildCtx(opts: BuildCtxOptions = {}): WorkflowRunContext & {
       ref: "feature/foo",
       sha,
       label: "acme:feature/foo",
-      repo: { full_name: "acme/widgets" },
+      repo: opts.headRepo === null ? null : { full_name: opts.headRepo ?? "acme/widgets" },
     },
     base: {
       ref: "main",
@@ -193,6 +195,17 @@ describe("resolve handler", () => {
     const result = await resolveHandler(ctx);
     expect(result.status).toBe("failed");
     if (result.status === "failed") expect(result.reason).toContain("open PR");
+  });
+
+  it.each([
+    ["a fork", "contrib/widgets"],
+    ["a deleted fork", null],
+  ])("refuses %s PR without running the pipeline", async (_name, headRepo) => {
+    mockRunPipeline.mockClear();
+    const result = await resolveHandler(buildCtx({ headRepo }));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.reason).toContain("fork PRs");
+    expect(mockRunPipeline).not.toHaveBeenCalled();
   });
 
   it("returns succeeded when post-pipeline CI is green and RESOLVE.md has no Outstanding", async () => {

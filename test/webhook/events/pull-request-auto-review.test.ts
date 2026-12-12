@@ -81,6 +81,10 @@ let fingerprint: string | null = "fp-current";
 let lastReviewed: string | null = null;
 const mockHasActiveShipIntent = mock(() => Promise.resolve(shipActive));
 const mockIsSelfPush = mock((_o: unknown, _s: unknown) => Promise.resolve(selfPush));
+let selfLogin: string | null = "chrisleekr";
+void mock.module("../../../src/utils/bot-identity", () => ({
+  resolveSelfLogin: () => Promise.resolve(selfLogin),
+}));
 const mockComputeDiffFingerprint = mock((..._a: unknown[]) => Promise.resolve(fingerprint));
 const mockMatchesLastReviewed = mock((...a: unknown[]) =>
   Promise.resolve(lastReviewed !== null && a[3] === lastReviewed),
@@ -197,6 +201,7 @@ describe("auto-review on pull_request.synchronize", () => {
     mockGetCommit.mockClear();
     repoAuto = true;
     selfPush = false;
+    selfLogin = "chrisleekr";
     shipActive = false;
     fingerprint = "fp-current";
     lastReviewed = null;
@@ -258,6 +263,28 @@ describe("auto-review on pull_request.synchronize", () => {
 
     it("PAT mode: PAT-owner sender with a human-authored head commit is not a self push", async () => {
       testConfig.githubPersonalAccessToken = "pat";
+      mockGetCommit.mockResolvedValueOnce({ data: { author: { login: "chrisleekr" } } });
+      await fire(syncPayload());
+      expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: false });
+    });
+
+    it("PAT mode: sender other than our resolved login is not a self push", async () => {
+      testConfig.githubPersonalAccessToken = "pat";
+      await fire(syncPayload("someone-else"));
+      expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: false });
+    });
+
+    it("PAT mode, self login unresolved (null), commit author bot => self push", async () => {
+      testConfig.githubPersonalAccessToken = "pat";
+      selfLogin = null;
+      mockGetCommit.mockResolvedValueOnce({ data: { author: { login: "chrisleekr-bot[bot]" } } });
+      await fire(syncPayload());
+      expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: true });
+    });
+
+    it("PAT mode, self login unresolved, commit author human => not a self push", async () => {
+      testConfig.githubPersonalAccessToken = "pat";
+      selfLogin = null;
       mockGetCommit.mockResolvedValueOnce({ data: { author: { login: "chrisleekr" } } });
       await fire(syncPayload());
       expect(mockFireReactor.mock.calls[0]?.[0]).toMatchObject({ is_self_push: false });

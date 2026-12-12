@@ -282,7 +282,7 @@ function buildReviewPrompt(input: {
       : `1. **Refresh the branch first if needed** (see "Branch state" above). Reviewing stale code is worse than not reviewing, your findings would be against an old base. After rebase + push, the head SHA changes; re-fetch any cached diff metadata before continuing.`,
     ``,
     fork
-      ? `2. **Survey the diff.** Call \`mcp__github_state__get_pr_files\` for the file list, then \`mcp__github_state__get_pr_diff\` for the changes (capped at about 50KB; if truncated, rely on reading changed files in full in step 4). Note files, scope, and any obvious red flags.`
+      ? `2. **Survey the diff.** Call \`mcp__github_state__get_pr_files\` for the file list, then \`mcp__github_state__get_pr_diff\` for the changes (capped at about 50KB). Reading head files cannot show removed lines or deleted files, so if the diff is truncated, state in REVIEW.md that coverage is incomplete and list the files whose changes you could not see in the diff (you may still read their head versions for context). Note files, scope, and any obvious red flags.`
       : `2. **Survey the diff.** \`git diff origin/${input.baseBranch}...HEAD\` to see every change. Note files, scope, and any obvious red flags.`,
     ``,
     `3. **[update tracking comment]** Post: "🔍 Reviewing, reading N changed files in full and cross-referencing." (replace N with the file count)`,
