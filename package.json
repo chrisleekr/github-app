@@ -92,7 +92,7 @@
   "license": "MIT",
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^1.1.4",
-    "@anthropic-ai/claude-agent-sdk": "^0.3.333",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337",
     "@huggingface/transformers": "^4.3.2",
     "@kubernetes/client-node": "^2.0.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
