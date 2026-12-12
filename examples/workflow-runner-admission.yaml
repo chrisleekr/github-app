@@ -3,7 +3,7 @@
 # This file is the source of truth for the ValidatingAdmissionPolicy. It is
 # derived from buildWorkflowRunnerPod in src/k8s/workflow-runner-spawner.ts and
 # verified against that renderer by `bun run test:admission`, which installs it in
-# a disposable Kubernetes 1.30 cluster and asserts the exact Pod is admitted and
+# a disposable Kubernetes 1.37 cluster and asserts the exact Pod is admitted and
 # every prohibited mutation is denied.
 #
 # The github-app Helm chart in chrisleekr/helm-charts packages these resources
