@@ -94,6 +94,7 @@ void mock.module("../../../src/db/queries/conversation-store", () => ({
 void mock.module("../../../src/config", () => ({
   config: {
     allowedOwners: ["acme"],
+    botAppLogin: "chrisleekr-bot[bot]",
     logLevel: "silent",
     nodeEnv: "test",
   },
@@ -119,6 +120,7 @@ function prPayload(overrides?: {
   action?: PrAction;
   labelName?: string;
   senderLogin?: string;
+  ownerLogin?: string;
 }): PullRequestEvent {
   return {
     action: overrides?.action ?? "opened",
@@ -140,7 +142,7 @@ function prPayload(overrides?: {
     },
     repository: {
       name: "widgets",
-      owner: { login: "acme" },
+      owner: { login: overrides?.ownerLogin ?? "acme" },
     },
     sender: { login: overrides?.senderLogin ?? "acme" },
   } as unknown as PullRequestEvent;
@@ -215,6 +217,26 @@ describe("handlePullRequestConfigCheck", () => {
 
     expect(mockClaimDelivery).not.toHaveBeenCalled();
     expect(mockRunPrConfigCheck).not.toHaveBeenCalled();
+  });
+
+  it("drops events on a repository whose owner is outside ALLOWED_OWNERS even when the sender is allowed", async () => {
+    handlePullRequestConfigCheck(fakeOctokit, prPayload({ ownerLogin: "other-org" }), "delivery-o");
+    await flushMicrotasks();
+
+    expect(mockClaimDelivery).not.toHaveBeenCalled();
+    expect(mockRunPrConfigCheck).not.toHaveBeenCalled();
+  });
+
+  it("drops pull_request.labeled on a repository whose owner is outside ALLOWED_OWNERS", async () => {
+    handlePullRequest(
+      fakeOctokit,
+      prPayload({ action: "labeled", labelName: "bot:ship", ownerLogin: "other-org" }),
+      "delivery-lo",
+    );
+    await flushMicrotasks();
+
+    expect(mockClaimDelivery).not.toHaveBeenCalled();
+    expect(mockDispatchByLabel).not.toHaveBeenCalled();
   });
 
   it("stays silent when the default branch's config sets `enabled: false`", async () => {

@@ -986,3 +986,68 @@ describe("buildPromptParts: review.path_filters exclusion instruction", () => {
     expect(buildPrompt(ctx, makePrData(), 1)).toContain("**/__snapshots__/**");
   });
 });
+
+describe("fork PR prompt", () => {
+  it.each([
+    ["buildPrompt", (c: Parameters<typeof buildPrompt>[0], d: FetchedData) => buildPrompt(c, d, 1)],
+    [
+      "buildPromptParts",
+      (c: Parameters<typeof buildPrompt>[0], d: FetchedData) =>
+        buildPromptParts(c, d, 1).userMessage,
+    ],
+  ])("%s states the fork restrictions and drops the git diff hints", (_name, build) => {
+    const data = makePrData({ baseBranch: "develop" });
+    const fork = build(makeBotContext({ isPR: true, isFork: true }), data);
+
+    expect(fork).toContain("FORK PR");
+    expect(fork).toContain("mcp__github_state__get_pr_diff");
+    expect(fork).not.toContain("git diff origin/");
+    expect(fork).not.toContain("Bash(git diff)");
+
+    const same = build(makeBotContext({ isPR: true, isFork: false }), data);
+    expect(same).not.toContain("FORK PR");
+    expect(same).toContain("git diff origin/develop...HEAD");
+  });
+
+  it("omits every shell, git and CLAUDE.md authority instruction in both layouts", () => {
+    const data = makePrData({ baseBranch: "develop" });
+    const forbidden = [
+      "Bash(",
+      "git push",
+      "git commit",
+      "follow these files",
+      "CLAUDE.md file(s)",
+    ];
+    const outputs = (isFork: boolean): string[] => {
+      const ctx = makeBotContext({ isPR: true, isFork });
+      const parts = buildPromptParts(ctx, data, 1);
+      return [buildPrompt(ctx, data, 1), parts.append, parts.userMessage];
+    };
+
+    for (const out of outputs(true)) {
+      for (const needle of forbidden) expect(out).not.toContain(needle);
+    }
+    const [legacy, append] = outputs(false);
+    for (const out of [legacy, append]) {
+      for (const needle of forbidden) expect(out).toContain(needle);
+    }
+  });
+
+  it("omits memory-write tool instructions for forks, whose memory server is read-only", () => {
+    const data = makePrData({ baseBranch: "develop" });
+    const repoMemory = [{ id: "m1", category: "architecture", content: "Uses Bun", pinned: false }];
+    const outputs = (isFork: boolean): string[] => {
+      const ctx = makeBotContext({ isPR: true, isFork, repoMemory });
+      const parts = buildPromptParts(ctx, data, 1);
+      return [buildPrompt(ctx, data, 1), parts.append, parts.userMessage];
+    };
+    const writeTools = /save_repo_memory|delete_repo_memory|delete_review_learning/;
+
+    for (const out of outputs(true)) expect(out).not.toMatch(writeTools);
+    const [legacy, append, userMessage] = outputs(false);
+    expect(legacy).toContain("save_repo_memory");
+    expect(legacy).toContain("delete_repo_memory");
+    expect(append).toContain("delete_review_learning");
+    expect(userMessage).toContain("delete_repo_memory");
+  });
+});

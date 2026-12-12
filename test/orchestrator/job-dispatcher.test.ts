@@ -622,6 +622,27 @@ describe("getPendingOffer / removePendingOffer", () => {
 });
 
 describe("handleJobAccept", () => {
+  const minimal = {
+    deliveryId: "del-x",
+    installationToken: "ghs_token",
+    contextJson: {},
+    allowedTools: [],
+    envVars: {},
+    memory: [],
+  };
+
+  it("reports delivery: false for a missing socket or a dropped frame, true when sent", () => {
+    expect(handleJobAccept({ ...minimal, offerId: "o-missing", daemonId: "d-missing" })).toBe(
+      false,
+    );
+
+    mockConnections.set("d-drop", { sendText: mock(() => 0) });
+    expect(handleJobAccept({ ...minimal, offerId: "o-drop", daemonId: "d-drop" })).toBe(false);
+
+    mockConnections.set("d-ok", { sendText: mock(() => 42) });
+    expect(handleJobAccept({ ...minimal, offerId: "o-ok", daemonId: "d-ok" })).toBe(true);
+  });
+
   it("sends job:payload to the daemon", () => {
     const fakeWs = { sendText: mock(() => {}) };
     mockConnections.set("d1", fakeWs);

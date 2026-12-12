@@ -71,6 +71,14 @@ export function handleReviewComment(
     return;
   }
 
+  // The owner check alone lets anyone who can comment on a public repo start a run on this
+  // deployment's credentials. Labels and issues already gate on the sender the same way.
+  const senderAuth = isOwnerAllowed(senderLogin, log);
+  if (!senderAuth.allowed) {
+    log.info({ reason: senderAuth.reason }, "review_comment dropped, commenter not allowlisted");
+    return;
+  }
+
   // T028e + T089: ship trigger-surface dispatch. Review comments always
   // target a PR; carry the `event_surface: 'review-comment'` tag and
   // the originating comment's REST `id` as `thread_id` so scoped commands

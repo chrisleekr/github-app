@@ -65,6 +65,15 @@ export const handler: WorkflowHandler = async (ctx) => {
       };
     }
 
+    // Same rule as isForkPullRequest, inlined to reuse this pulls.get. A deleted head repo counts as a fork.
+    if (pr.head.repo === null || pr.head.repo.full_name !== pr.base.repo.full_name) {
+      return {
+        status: "failed",
+        reason:
+          "resolve does not run on fork PRs: the bot cannot push to a fork and fork runs have no shell",
+      };
+    }
+
     // Paginate, `checks.listForRef` defaults to per_page=30. On busy PRs
     // with large CI matrices, a non-paginated call silently under-reports
     // failing checks and the resolve prompt gets a stale picture. Helper

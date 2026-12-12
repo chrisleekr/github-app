@@ -40,6 +40,8 @@ interface MintArgs {
   readonly log: Logger;
   /** Restrict the token to one repository. Omit for the existing fleet path. */
   readonly repositoryName?: string;
+  /** Narrow the single-repo token. Only honoured together with `repositoryName`. */
+  readonly permissions?: Readonly<Record<string, string>>;
 }
 
 interface MintResult {
@@ -104,6 +106,7 @@ export async function mintInstallationToken({
   via,
   log,
   repositoryName,
+  permissions,
 }: MintArgs): Promise<MintResult | ScopedMintResult> {
   // A cache miss routes the access-tokens POST through `app.octokit`. The
   // before-hook receives the merged-but-unparsed endpoint options, so `url` is
@@ -135,11 +138,12 @@ export async function mintInstallationToken({
       const response = await app.octokit.rest.apps.createInstallationAccessToken({
         installation_id: installationId,
         repositories: [repositoryName],
+        ...(permissions !== undefined ? { permissions } : {}),
       });
       const token = response.data.token;
       const expiresAt = z.iso.datetime().parse(response.data.expires_at);
       const octokit = new Octokit({ auth: token });
-      logMintSuccess(log, installationId, via, networkMint, start);
+      logMintSuccess(log, installationId, via, networkMint, start, permissions);
       return { octokit, token, expiresAt };
     }
   } catch (err) {
@@ -166,6 +170,7 @@ function logMintSuccess(
   via: TokenMintVia,
   networkMint: boolean,
   start: number,
+  permissions?: Readonly<Record<string, string>>,
 ): void {
   log.info(
     {
@@ -174,6 +179,9 @@ function logMintSuccess(
       via,
       cache_hit: !networkMint,
       duration_ms: Date.now() - start,
+      ...(permissions !== undefined
+        ? { fork_pr: true, scoped_permissions: Object.keys(permissions) }
+        : {}),
     },
     "Installation token minted",
   );

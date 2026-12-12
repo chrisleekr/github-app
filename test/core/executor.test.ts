@@ -27,6 +27,9 @@ interface QueryCall {
     strictMcpConfig?: boolean;
     settingSources?: unknown[];
     mcpServers?: unknown;
+    disallowedTools?: string[];
+    env?: Record<string, string | undefined>;
+    hooks?: { PreToolUse?: { matcher?: string }[] };
   };
 }
 
@@ -831,5 +834,90 @@ describe("executeAgent: filesystem settings isolation", () => {
     expect(lastQueryCall).toBeDefined();
     const opts = lastQueryCall?.options as { settingSources?: string[] };
     expect(opts.settingSources).toEqual([]);
+  });
+});
+
+const ALWAYS_DENIED = [
+  "ToolSearch",
+  "SendMessage",
+  "ListAgents",
+  "RemoteTrigger",
+  "Artifact",
+  "Projects",
+  "Workflow",
+  "CronCreate",
+  "CronDelete",
+  "ScheduleWakeup",
+  "PushNotification",
+];
+
+describe("executeAgent: fork lockdown", () => {
+  beforeEach(() => {
+    lastQueryCall = undefined;
+    nextIterator = emptyIterator;
+  });
+
+  it("disables shell, web and subagent tools, drops the token and confines paths on a fork PR", async () => {
+    const hostEnv = {
+      GH_TOKEN: "ghs_host",
+      GITHUB_TOKEN: "ghs_host",
+      GH_HOST: "ghe.example.com",
+      GIT_ASKPASS: "/usr/bin/askpass",
+    };
+    const prev = Object.fromEntries(Object.keys(hostEnv).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, hostEnv);
+    try {
+      await executeAgent(
+        baseParams({
+          ctx: makeBotContext({ isPR: true, isFork: true }),
+          installationToken: undefined,
+          artifactsDir: "/tmp/fake-workdir-artifacts",
+          captureFiles: ["REVIEW.md"],
+        }),
+      );
+
+      const opts = lastQueryCall?.options;
+      expect(opts?.disallowedTools).toEqual([
+        ...ALWAYS_DENIED,
+        "Bash",
+        "BashOutput",
+        "KillShell",
+        "KillBash",
+        "WebFetch",
+        "WebSearch",
+        "NotebookEdit",
+        "Task",
+        "Agent",
+      ]);
+      expect(opts?.tools).toEqual(["Read", "Write", "Edit", "Glob", "Grep"]);
+      for (const k of Object.keys(hostEnv)) expect(opts?.env?.[k]).toBeUndefined();
+      // The confinement hook has no matcher, so it runs on every tool call.
+      expect(opts?.hooks?.PreToolUse?.map((h) => h.matcher)).toEqual(["Bash", undefined]);
+      expect(lastQueryCall?.prompt).toContain(
+        "`$BOT_ARTIFACT_DIR` is `/tmp/fake-workdir-artifacts`",
+      );
+    } finally {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) Reflect.deleteProperty(process.env, k);
+        else process.env[k] = v;
+      }
+    }
+  });
+
+  it("leaves a non-fork PR unchanged", async () => {
+    await executeAgent(
+      baseParams({
+        ctx: makeBotContext({ isPR: true, isFork: false }),
+        installationToken: "ghs_tok",
+      }),
+    );
+
+    const opts = lastQueryCall?.options;
+    expect(opts?.disallowedTools).toEqual(ALWAYS_DENIED);
+    expect(opts?.tools).toBeUndefined();
+    expect(opts?.settings).toEqual({ crossSessionInbound: "refuse" });
+    expect(opts?.env?.["GH_TOKEN"]).toBe("ghs_tok");
+    expect(opts?.hooks?.PreToolUse?.map((h) => h.matcher)).toEqual(["Bash"]);
+    expect(lastQueryCall?.prompt).not.toContain("BOT_ARTIFACT_DIR");
   });
 });

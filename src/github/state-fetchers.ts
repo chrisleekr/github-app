@@ -296,10 +296,15 @@ export async function getPrDiff(deps: GithubStateDeps, prNumber: number): Promis
   );
 }
 
-export async function getPrFiles(deps: GithubStateDeps, prNumber: number): Promise<string> {
-  const result = await retryWithBackoff(
+export async function getPrFiles(
+  deps: GithubStateDeps,
+  prNumber: number,
+  path?: string,
+): Promise<string> {
+  // Paginated so files past the first 100 can be listed and looked up. GitHub caps this endpoint at 3000 files.
+  const files = await retryWithBackoff(
     () =>
-      deps.octokit.rest.pulls.listFiles({
+      deps.octokit.paginate(deps.octokit.rest.pulls.listFiles, {
         owner: deps.owner,
         repo: deps.repo,
         pull_number: prNumber,
@@ -307,18 +312,49 @@ export async function getPrFiles(deps: GithubStateDeps, prNumber: number): Promi
       }),
     { log: deps.log, op: "github.state.pr_files" },
   );
-  return serialize({
-    pr_number: prNumber,
-    file_count: result.data.length,
-    page_size_capped_at: 100,
-    files: result.data.map((f) => ({
+  // Why: the whole-PR diff is capped, so a caller without git (fork runs) reads each file's patch by path to cover the rest.
+  if (path !== undefined) {
+    const file = files.find((f) => f.filename === path);
+    if (file === undefined) return serialize({ pr_number: prNumber, path, found: false });
+    // GitHub omits `patch` for binary files and very large diffs.
+    const { text, truncated } = truncate(file.patch ?? "", MAX_DIFF_BYTES);
+    return serialize(
+      {
+        pr_number: prNumber,
+        path,
+        found: true,
+        status: file.status,
+        ...(file.previous_filename !== undefined
+          ? { previous_filename: file.previous_filename }
+          : {}),
+        patch: text,
+        patch_available: file.patch !== undefined,
+        truncated,
+      },
+      MAX_DIFF_BYTES + 4_000,
+    );
+  }
+  // Entries are added until the byte budget is spent, so the list never trips serialize's overflow envelope, which would drop files_truncated too.
+  const entries = [];
+  let bytes = 0;
+  for (const f of files) {
+    const entry = {
       filename: f.filename,
       status: f.status,
       additions: f.additions,
       deletions: f.deletions,
       changes: f.changes,
       ...(f.previous_filename !== undefined ? { previous_filename: f.previous_filename } : {}),
-    })),
+    };
+    bytes += JSON.stringify(entry).length + 1;
+    if (bytes > MAX_TEXT_BYTES - 1_000) break;
+    entries.push(entry);
+  }
+  return serialize({
+    pr_number: prNumber,
+    file_count: files.length,
+    files_truncated: entries.length < files.length,
+    files: entries,
   });
 }
 
@@ -426,7 +462,7 @@ export const GITHUB_STATE_TOOLS: readonly LLMTool[] = [
   {
     name: "get_pr_files",
     description:
-      "List the files changed in a PR with status (added/modified/removed/renamed) and per-file additions/deletions/changes. Up to 100 files. Use to size a PR (file count, breadth of change), reason about scope, or check whether a specific path was touched. Cheaper than get_pr_diff.",
+      "List the files changed in a PR with status (added/modified/removed/renamed) and per-file additions/deletions/changes. Lists as many files as fit the response cap; `files_truncated` says when more exist. Use to size a PR (file count, breadth of change), reason about scope, or check whether a specific path was touched. Cheaper than get_pr_diff.",
     input_schema: {
       type: "object",
       properties: {

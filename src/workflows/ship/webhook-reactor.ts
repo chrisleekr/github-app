@@ -69,7 +69,8 @@ export interface PullRequestSynchronizeEvent {
   readonly repo: string;
   readonly pr_number: number;
   readonly head_sha: string;
-  readonly head_author_login: string | null;
+  /** Pusher (webhook sender) is the bot. Not derived from commit author, which is forgeable. */
+  readonly is_self_push: boolean;
 }
 
 export interface PullRequestClosedEvent {
@@ -205,10 +206,9 @@ async function processIntentEvent(
 async function handleSynchronize(
   event: PullRequestSynchronizeEvent,
   intent: { readonly id: string; readonly target_head_sha: string },
-  { sql, valkey, botAppLogin }: ProcessDeps,
+  { sql, valkey }: ProcessDeps,
 ): Promise<void> {
-  const isBot = event.head_author_login === botAppLogin;
-  if (!isBot && event.head_sha !== intent.target_head_sha) {
+  if (!event.is_self_push && event.head_sha !== intent.target_head_sha) {
     await transitionToTerminal(intent.id, "human_took_over", "manual-push-detected", sql);
     logger.info(
       {

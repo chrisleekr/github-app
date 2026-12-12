@@ -101,15 +101,15 @@ refusal naming the workflow verbs that still work, rather than hanging.
 
 On PR events, `chat-thread` and the orchestrator-side `triage` engine drive Anthropic's tool-use loop via `src/ai/llm-client.ts runWithTools`. Both share the `github-state` tool set defined in `src/github/state-fetchers.ts`:
 
-| Tool                        | Purpose                                                    |
-| --------------------------- | ---------------------------------------------------------- |
-| `get_pr_state_check_rollup` | Head-commit CI rollup + per-check rows + `is_required`     |
-| `get_check_run_output`      | Single check run summary + truncated text + `html_url`     |
-| `get_workflow_run`          | Workflow run conclusion, `logs_url`, `html_url`            |
-| `get_branch_protection`     | Required checks list, reviewers, `protected: false` on 404 |
-| `get_pr_diff`               | Unified diff (capped ~50 KB)                               |
-| `get_pr_files`              | File list with status + per-file additions/deletions       |
-| `list_pr_comments`          | Paginated issue comments on the PR (30/page)               |
+| Tool                        | Purpose                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `get_pr_state_check_rollup` | Head-commit CI rollup + per-check rows + `is_required`                                   |
+| `get_check_run_output`      | Single check run summary + truncated text + `html_url`                                   |
+| `get_workflow_run`          | Workflow run conclusion, `logs_url`, `html_url`                                          |
+| `get_branch_protection`     | Required checks list, reviewers, `protected: false` on 404                               |
+| `get_pr_diff`               | Unified diff (capped ~50 KB)                                                             |
+| `get_pr_files`              | File list with status + per-file additions/deletions; with `path`, that one file's patch |
+| `list_pr_comments`          | Paginated issue comments on the PR (30/page)                                             |
 
 The same surface is exposed to Agent SDK callers via `src/mcp/servers/github-state.ts` (registered when `enableGithubState` is `true` in the `runPipeline` overrides).
 

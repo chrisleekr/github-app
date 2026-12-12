@@ -69,6 +69,7 @@ async function flushMicrotasks(): Promise<void> {
 function issueLabeledPayload(overrides?: {
   labelName?: string;
   senderLogin?: string;
+  ownerLogin?: string;
   action?: "labeled" | "unlabeled";
 }): IssuesEvent {
   return {
@@ -77,7 +78,7 @@ function issueLabeledPayload(overrides?: {
     label: overrides?.labelName !== undefined ? { name: overrides.labelName } : undefined,
     repository: {
       name: "repo",
-      owner: { login: "acme" },
+      owner: { login: overrides?.ownerLogin ?? "acme" },
     } as IssuesEvent["repository"],
     sender: { login: overrides?.senderLogin ?? "acme" } as IssuesEvent["sender"],
   } as unknown as IssuesEvent;
@@ -109,12 +110,24 @@ describe("handleIssues", () => {
     expect(call[0]?.deliveryId).toBe("delivery-1");
   });
 
-  it("drops events from senders outside ALLOWED_OWNERS without touching the dispatcher (FR-015)", () => {
+  it("drops events from senders outside ALLOWED_OWNERS without touching the dispatcher (FR-015)", async () => {
     handleIssues(
       fakeOctokit,
       issueLabeledPayload({ labelName: "bot:triage", senderLogin: "stranger" }),
       "delivery-2",
     );
+    await flushMicrotasks();
+
+    expect(mockDispatchByLabel).not.toHaveBeenCalled();
+  });
+
+  it("drops events on a repository whose owner is outside ALLOWED_OWNERS even when the sender is allowed", async () => {
+    handleIssues(
+      fakeOctokit,
+      issueLabeledPayload({ labelName: "bot:triage", ownerLogin: "other-org" }),
+      "delivery-owner",
+    );
+    await flushMicrotasks();
 
     expect(mockDispatchByLabel).not.toHaveBeenCalled();
   });

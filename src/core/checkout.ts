@@ -71,11 +71,29 @@ export async function checkoutRepo(
       "Cloning repository",
     );
     const cloneStartedAt = Date.now();
-    await $`git clone --depth=${config.cloneDepth} --branch=${branch} --single-branch -c credential.helper=${helperPath} ${repoUrl} ${workDir}`;
+    // A fork head branch does not exist on the base repo, so clone the base branch and fetch the PR ref below.
+    const isFork = ctx.isPR && ctx.isFork === true;
+    const cloneBranch = isFork ? (baseBranch ?? ctx.baseBranch ?? ctx.defaultBranch) : branch;
+    // Fork symlinks are written as plain files from the first checkout: a base-branch symlink materialised by the clone would survive a later config change.
+    const symlinkArgs = isFork ? ["-c", "core.symlinks=false"] : [];
+    await $`git clone --depth=${config.cloneDepth} --branch=${cloneBranch} --single-branch -c credential.helper=${helperPath} ${symlinkArgs} ${repoUrl} ${workDir}`;
+    if (isFork) {
+      await $`git -C ${workDir} fetch --depth=${config.cloneDepth} origin pull/${ctx.entityNumber}/head`;
+      // Done before any file is written so a filter driver run by checkout cannot ask for the token.
+      // The installation token can write to the base repo, so a push from fork code would create a base-repo branch and run its push CI with repo secrets.
+      // Fork workspaces get no stored credential and no push URL; nothing in a fork flow pushes.
+      await $`git -C ${workDir} remote set-url --push origin no_push_from_fork`;
+      // `clone -c` writes the helper into the repo config, so unset it as well as deleting the script.
+      await $`git -C ${workDir} config --unset credential.helper`;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename
+      await rm(helperPath, { force: true });
+      // checkout -B (not fetch into <head>:<head>) so a fork PR from `main` into `main` does not hit the checked-out branch
+      await $`git -C ${workDir} checkout -q -B ${branch} FETCH_HEAD`;
+    }
     const cloneMs = Date.now() - cloneStartedAt;
 
     // Persist the credential helper for subsequent git operations (push, fetch)
-    await $`git -C ${workDir} config credential.helper ${helperPath}`;
+    if (!isFork) await $`git -C ${workDir} config credential.helper ${helperPath}`;
 
     // Configure git identity for commits (matches claude-code-action pattern)
     const botName = `chrisleekr-bot[bot]`;
@@ -88,7 +106,13 @@ export async function checkoutRepo(
     // directive both reference it for diffs / rebases: a missing ref burns recovery
     // turns or silently falls back to `git diff HEAD`. Widen the refspec and pull
     // the base ref in. Best-effort: a missing base ref shouldn't break the request.
-    if (ctx.isPR && baseBranch !== undefined && baseBranch !== "" && baseBranch !== branch) {
+    if (
+      ctx.isPR &&
+      !isFork &&
+      baseBranch !== undefined &&
+      baseBranch !== "" &&
+      baseBranch !== branch
+    ) {
       try {
         await $`git -C ${workDir} remote set-branches --add origin ${baseBranch}`;
         // Both sides of the diff are bounded by CLONE_DEPTH. If head/base diverge by

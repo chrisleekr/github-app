@@ -30,6 +30,21 @@ function withEnv<T>(vars: Record<string, string>, fn: () => T): T {
 }
 
 describe("buildProviderEnv", () => {
+  it("drops every GitHub credential and GH_/GIT_ key on a fork, keeps them otherwise", () => {
+    const vars = {
+      GH_TOKEN: "ghs_host",
+      GITHUB_TOKEN: "ghs_host",
+      GH_HOST: "ghe.example.com",
+      GIT_ASKPASS: "/usr/bin/askpass",
+    };
+    withEnv(vars, () => {
+      const fork = buildProviderEnv("ghs_inj", undefined, true);
+      for (const k of Object.keys(vars)) expect(fork[k]).toBeUndefined();
+      const normal = buildProviderEnv(undefined);
+      for (const [k, v] of Object.entries(vars)) expect(normal[k]).toBe(v);
+    });
+  });
+
   it("forwards an installation token as both GH_TOKEN and GITHUB_TOKEN", () => {
     const env = buildProviderEnv("ghs_test_token");
     expect(env["GH_TOKEN"]).toBe("ghs_test_token");

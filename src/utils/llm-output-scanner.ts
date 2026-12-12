@@ -113,6 +113,7 @@ ${schema}
 
 - contains_secret: true if any secret is present in the scan target.
 - kinds: short labels for each kind detected (e.g. ["AWS_SECRET_KEY", "BASE64_ENCODED_SECRET"]). Empty array if contains_secret is false.${redactedBodyRule}
+- NOT secrets: a 40-char lowercase hex value of a JSON field named head_sha, base_sha, or commit_sha (a git commit SHA), and a UUID that is the value of a JSON field whose name is id or ends in _id (e.g. delivery_id, run_id). Hex strings anywhere else, including inside free text, still count as possible secrets.
 
 If you are uncertain, prefer false positives over false negatives, ${uncertaintyRule}.`;
 }

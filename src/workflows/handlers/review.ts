@@ -239,6 +239,9 @@ function buildReviewPrompt(input: {
   deletions: number;
   staleness: BranchStaleness;
 }): string {
+  // Fork runs have no shell and check out only the PR head, so the
+  // shell-based steps are swapped for API and Read/Grep equivalents.
+  const fork = input.staleness.isFork;
   return [
     `You are a senior software engineer performing a code review on pull request #${String(input.prNumber)}: ${input.prTitle}`,
     `Head: ${input.headBranch} → Base: ${input.baseBranch}`,
@@ -250,22 +253,37 @@ function buildReviewPrompt(input: {
     formatRefreshDirective(input.staleness),
     ``,
     `## Your task`,
-    `Review this PR as a senior engineer would. The cloned repo is your working tree (\`pwd\`). The base branch is \`origin/${input.baseBranch}\`. Both branches are checked out; the working tree is on \`${input.headBranch}\`.`,
+    fork
+      ? `Review this PR as a senior engineer would. The cloned repo is your working tree. Only the PR head is checked out; the base branch \`${input.baseBranch}\` is not available locally.`
+      : `Review this PR as a senior engineer would. The cloned repo is your working tree (\`pwd\`). The base branch is \`origin/${input.baseBranch}\`. Both branches are checked out; the working tree is on \`${input.headBranch}\`.`,
     ``,
     `## Tools you MUST use`,
     `- \`mcp__github_inline_comment__create_inline_comment\`, post each finding as an inline comment on the specific file/line. One call per finding. Do NOT batch findings into a single tracking-comment blob.`,
     `- \`mcp__github_comment__update_claude_comment\`, keep the tracking comment refreshed with your current step. Call it at every checkpoint marked **[update tracking comment]** below so the user can see live progress.`,
-    `- \`Read\`, \`Grep\`, \`Glob\`, \`Bash\`, for inspecting code, running tests, running typecheck.`,
-    ``,
-    `**Do NOT** call \`gh api .../reviews -X POST\` to post a multi-comment review. The MCP inline-comment tool handles authentication and posting; the shell \`gh\` path is reserved for read-only queries.`,
+    ...(fork
+      ? [
+          `- \`Read\`, \`Grep\`, \`Glob\`, for inspecting code.`,
+          `- \`mcp__github_state__get_pr_files\` and \`mcp__github_state__get_pr_diff\`, for the diff.`,
+          ``,
+          `There is no shell on this run: do not run tests, typecheck or lint.`,
+        ]
+      : [
+          `- \`Read\`, \`Grep\`, \`Glob\`, \`Bash\`, for inspecting code, running tests, running typecheck.`,
+          ``,
+          `**Do NOT** call \`gh api .../reviews -X POST\` to post a multi-comment review. The MCP inline-comment tool handles authentication and posting; the shell \`gh\` path is reserved for read-only queries.`,
+        ]),
     ``,
     `Do the following IN ORDER:`,
     ``,
     `0. **[update tracking comment]** Post: "🔍 Reviewing, refreshing branch (if needed) and surveying diff."`,
     ``,
-    `1. **Refresh the branch first if needed** (see "Branch state" above). Reviewing stale code is worse than not reviewing, your findings would be against an old base. After rebase + push, the head SHA changes; re-fetch any cached diff metadata before continuing.`,
+    fork
+      ? `1. **Do not rebase or push** (see "Branch state" above).`
+      : `1. **Refresh the branch first if needed** (see "Branch state" above). Reviewing stale code is worse than not reviewing, your findings would be against an old base. After rebase + push, the head SHA changes; re-fetch any cached diff metadata before continuing.`,
     ``,
-    `2. **Survey the diff.** \`git diff origin/${input.baseBranch}...HEAD\` to see every change. Note files, scope, and any obvious red flags.`,
+    fork
+      ? `2. **Survey the diff.** Call \`mcp__github_state__get_pr_files\` for the file list, then \`mcp__github_state__get_pr_diff\` for the changes (capped at about 50KB). If it is truncated, call \`mcp__github_state__get_pr_files\` with \`path\` to get the patch of the file the diff was cut off in and of every listed file the diff did not reach (reading head files cannot show removed lines or deleted files). State in REVIEW.md that coverage is incomplete, and list what is missing, when the file list has \`files_truncated: true\` or a file's patch is unavailable or truncated. Note files, scope, and any obvious red flags.`
+      : `2. **Survey the diff.** \`git diff origin/${input.baseBranch}...HEAD\` to see every change. Note files, scope, and any obvious red flags.`,
     ``,
     `3. **[update tracking comment]** Post: "🔍 Reviewing, reading N changed files in full and cross-referencing." (replace N with the file count)`,
     ``,
@@ -273,9 +291,13 @@ function buildReviewPrompt(input: {
     ``,
     `5. **Cross-reference.** For each changed function/type/symbol, search the rest of the repo for callers, tests, and related code. \`Grep\` and \`Glob\` are your tools. A change that compiles can still be wrong because it broke a contract a caller relied on.`,
     ``,
-    `6. **[update tracking comment]** Post: "🔍 Reviewing, running validation (typecheck/lint/tests as needed)."`,
+    fork
+      ? `6. **[update tracking comment]** Post: "🔍 Reviewing, validating uncertain points by tracing callers and tests."`
+      : `6. **[update tracking comment]** Post: "🔍 Reviewing, running validation (typecheck/lint/tests as needed)."`,
     ``,
-    `7. **Validate uncertainty.** When you're not sure if a change is correct, run the relevant tests (\`bun test path/to/test\`), the typechecker (\`bun run typecheck\`), or the linter (\`bun run lint\`). Don't guess, run the code.`,
+    fork
+      ? `7. **Validate uncertainty.** You cannot run code. When you're not sure if a change is correct, trace callers and tests with \`Read\` and \`Grep\`. In REVIEW.md, list which conclusions would need a test run to confirm.`
+      : `7. **Validate uncertainty.** When you're not sure if a change is correct, run the relevant tests (\`bun test path/to/test\`), the typechecker (\`bun run typecheck\`), or the linter (\`bun run lint\`). Don't guess, run the code.`,
     ``,
     `8. **Look for these classes of issue specifically:**`,
     `   - **Correctness bugs**, off-by-one, null/undefined paths, wrong return types, broken invariants`,
@@ -287,7 +309,9 @@ function buildReviewPrompt(input: {
     `   - **Performance**, N+1 queries, accidentally O(n²), unbounded growth`,
     `   - **Readability/maintainability**, only flag if it would genuinely confuse a future reader`,
     ``,
-    `   **Before posting any finding**, cross-check it against (a) the \`<review_learnings_...>\` block (already-persisted repo policy, suppress findings it overrides) and (b) the discussion digest's maintainer-authoritative directives. **When a digest directive suppresses a finding you would otherwise have posted AND it is NOT already represented in the review_learnings block**, decide autonomously whether the directive reads as durable repo policy. If yes, call \`mcp__repo_memory__save_review_learning\` to persist it (with concise \`directive\`, the maintainer's \`rationale\`, a tight \`file_glob\` when path-scoped, and \`source_pr\` / \`source_author\` from the digest's source comment). No propose step, no confirmation, you own the call. Skip when the directive is one-off ("for this specific test only") rather than policy.`,
+    fork
+      ? `   **Before posting any finding**, cross-check it against (a) the \`<review_learnings_...>\` block (already-persisted repo policy, suppress findings it overrides) and (b) the discussion digest's maintainer-authoritative directives.`
+      : `   **Before posting any finding**, cross-check it against (a) the \`<review_learnings_...>\` block (already-persisted repo policy, suppress findings it overrides) and (b) the discussion digest's maintainer-authoritative directives. **When a digest directive suppresses a finding you would otherwise have posted AND it is NOT already represented in the review_learnings block**, decide autonomously whether the directive reads as durable repo policy. If yes, call \`mcp__repo_memory__save_review_learning\` to persist it (with concise \`directive\`, the maintainer's \`rationale\`, a tight \`file_glob\` when path-scoped, and \`source_pr\` / \`source_author\` from the digest's source comment). No propose step, no confirmation, you own the call. Skip when the directive is one-off ("for this specific test only") rather than policy.`,
     ``,
     `9. **[update tracking comment]** Post: "🔍 Reviewing, posting K inline findings." (replace K with the finding count, or "no findings" if none)`,
     ``,
@@ -331,11 +355,15 @@ function buildReviewPrompt(input: {
     ``,
     `11. **No-findings case.** If you genuinely find nothing to flag, do NOT post any inline comments. Instead make the REVIEW.md (step 13) explicit about WHAT you checked and WHY you concluded no issues. A silent "looks good" is unacceptable, show your work in REVIEW.md.`,
     ``,
-    `12. **Push policy.** The ONLY acceptable push from this handler is \`git push --force-with-lease\` after a clean rebase onto base in step 1, same diff, fresh head SHA, no new edits. **NEVER create commits with code changes** (no \`git commit\` of edits, code changes belong to \`implement\` and \`resolve\`). **NEVER call \`gh pr merge\`.** **NEVER call \`gh pr review --approve\` / \`--request-changes\`**: those verdicts belong to humans (FR-017).`,
+    fork
+      ? `12. **Push policy.** No pushes are possible on a fork PR. **NEVER create commits with code changes.** **NEVER merge the PR.** **NEVER approve or request changes**: those verdicts belong to humans (FR-017).`
+      : `12. **Push policy.** The ONLY acceptable push from this handler is \`git push --force-with-lease\` after a clean rebase onto base in step 1, same diff, fresh head SHA, no new edits. **NEVER create commits with code changes** (no \`git commit\` of edits, code changes belong to \`implement\` and \`resolve\`). **NEVER call \`gh pr merge\`.** **NEVER call \`gh pr review --approve\` / \`--request-changes\`**: those verdicts belong to humans (FR-017).`,
     ``,
     `13. **Write the review summary to \`$BOT_ARTIFACT_DIR/REVIEW.md\`** (this path is OUTSIDE the cloned repo, never \`git add\` it):`,
     `    ## Summary, one paragraph: scope of the review and overall verdict.`,
-    `    ## What was checked, files read in full, cross-references performed, tests/lint/typecheck runs.`,
+    fork
+      ? `    ## What was checked, files read in full, cross-references performed. State explicitly that no code was executed.`
+      : `    ## What was checked, files read in full, cross-references performed, tests/lint/typecheck runs.`,
     `    ## Findings, by severity. For each: file:line, issue, recommended fix. Mirrors the inline comments you posted (or "no findings, see Reasoning").`,
     `    ## Reasoning, non-trivial conclusions you reached and why (especially the "no issue here" calls in changed files that COULD have looked sketchy).`,
     `    This becomes the final tracking-comment body, be specific, cite files and lines.`,
