@@ -1973,6 +1973,20 @@ describe("handleDaemonMessage - job:accept resolves the per-repo policy", () => 
     expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("fork PR token is revoked when the daemon disconnects while accept is still awaiting", async () => {
+    // Drop the daemon during the mint lookup, before the token is stored.
+    mockGetRepoInstallation.mockImplementationOnce(() => {
+      const ws = getConnections().get("daemon-fork-race");
+      if (ws !== undefined) handleWsClose(ws, 1006, "gone mid-accept");
+      return Promise.resolve({
+        data: { id: 123, permissions: { contents: "write", metadata: "read" } },
+      });
+    });
+    await acceptForkOffer("daemon-fork-race");
+
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
+  });
+
   it("fork PR token is kept when job:result comes from a different daemon", async () => {
     const { offerId } = await acceptForkOffer("daemon-fork-owner");
     const otherWs = makeFakeWs();
