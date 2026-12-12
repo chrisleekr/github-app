@@ -1147,7 +1147,7 @@ async function handleAccept(
       ? await loadReviewLearningsForJob(acceptOctokit, owner, repo, contextJson)
       : [];
 
-    handleJobAccept({
+    const delivered = handleJobAccept({
       offerId,
       daemonId,
       deliveryId: offer.deliveryId,
@@ -1179,8 +1179,8 @@ async function handleAccept(
         : {}),
       ...(policy !== undefined ? { policy } : {}),
     });
-    // Why: a daemon that dropped during the awaits above was already swept by disconnect cleanup, so nothing else would revoke this token.
-    if (!connections.has(daemonId)) revokeForkToken(offerId, daemonId);
+    // Why: an undelivered payload gets no job:result, and a daemon that dropped during the awaits above was already swept, so nothing else would revoke this token.
+    if (!delivered) revokeForkToken(offerId, daemonId);
   } catch (err) {
     logger.error({ err, offerId, daemonId }, "Failed to mint installation token for job");
     revokeForkToken(offerId, daemonId);

@@ -1987,6 +1987,17 @@ describe("handleDaemonMessage - job:accept resolves the per-repo policy", () => 
     expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("fork PR token is revoked when the socket drops the job payload frame", async () => {
+    // Runs after the offer was sent, so only the job:payload frame is dropped.
+    mockGetRepoEnvVars.mockImplementationOnce(() => {
+      getConnections().get("daemon-fork-dropped")?.sendText.mockReturnValue(0);
+      return Promise.resolve({});
+    });
+    await acceptForkOffer("daemon-fork-dropped");
+
+    expect(mockOctokitRequest).toHaveBeenCalledTimes(1);
+  });
+
   it("fork PR token is kept when job:result comes from a different daemon", async () => {
     const { offerId } = await acceptForkOffer("daemon-fork-owner");
     const otherWs = makeFakeWs();

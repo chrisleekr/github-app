@@ -506,7 +506,7 @@ export function handleJobAccept({
   reviewLearnings,
   policy,
   scoped,
-}: JobAcceptParams): void {
+}: JobAcceptParams): boolean {
   // Note: the pending offer is already removed by handleAccept in connection-handler.ts
   // before this function is called (C2 fix, prevents timeout/accept race).
 
@@ -514,10 +514,10 @@ export function handleJobAccept({
   const ws = connections.get(daemonId);
   if (ws === undefined) {
     logger.error({ daemonId, offerId }, "Daemon disconnected before payload delivery");
-    return;
+    return false;
   }
 
-  ws.sendText(
+  const sent = ws.sendText(
     JSON.stringify({
       type: "job:payload",
       ...createMessageEnvelope(offerId),
@@ -535,11 +535,17 @@ export function handleJobAccept({
       },
     }),
   );
+  // Bun returns 0 when the frame is dropped (-1 is backpressure, still queued).
+  if (sent === 0) {
+    logger.error({ deliveryId, daemonId, offerId }, "Job payload dropped by the socket");
+    return false;
+  }
 
   logger.info(
     { deliveryId, daemonId, offerId, jobKind: scoped?.jobKind ?? "non-scoped" },
     "Job payload sent to daemon",
   );
+  return true;
 }
 
 /**
