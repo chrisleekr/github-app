@@ -2,6 +2,7 @@ import type { Octokit } from "octokit";
 import type pino from "pino";
 
 import type { CommandIntent } from "../shared/ship-types";
+import { toGithubId } from "../utils/github-id";
 import { safePostToGitHub } from "../utils/github-output-guard";
 import type { WorkflowName } from "./registry";
 import {
@@ -124,7 +125,7 @@ async function findCommentsByMarker(
   });
   return all
     .filter((c) => typeof c.body === "string" && c.body.includes(marker))
-    .map((c) => ({ id: c.id, created_at: c.created_at }));
+    .map((c) => ({ id: toGithubId(c.id), created_at: c.created_at }));
 }
 
 export interface SetStateParams {

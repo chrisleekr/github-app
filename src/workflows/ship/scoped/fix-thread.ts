@@ -26,6 +26,7 @@ import type { Octokit } from "octokit";
 import type { Logger } from "pino";
 
 import { logger as rootLogger } from "../../../logger";
+import { toGithubId } from "../../../utils/github-id";
 import { safePostToGitHub } from "../../../utils/github-output-guard";
 import { formatReply } from "../../format-reply";
 
@@ -116,7 +117,7 @@ export async function runFixThread(input: RunFixThreadInput): Promise<FixThreadO
         `${callsite}: post skipped after secret redaction (matchCount=${guarded.matchCount})`,
       );
     }
-    return guarded.result.data.id;
+    return toGithubId(guarded.result.data.id);
   };
 
   // Conservatism gate (FR-004), refuse design-discussion requests.
