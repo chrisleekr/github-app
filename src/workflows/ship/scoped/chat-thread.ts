@@ -65,6 +65,7 @@ import {
 } from "../../../db/queries/proposals-store";
 import { dispatchGithubStateTool, GITHUB_STATE_TOOLS } from "../../../github/state-fetchers";
 import { logger as rootLogger } from "../../../logger";
+import { toGithubId } from "../../../utils/github-id";
 import { safePostToGitHub } from "../../../utils/github-output-guard";
 import { renderProposalComment, renderProposalNudge } from "../../../utils/proposal-template";
 import { sanitizeContent } from "../../../utils/sanitize";
@@ -1117,7 +1118,7 @@ async function postReply(p: PostReplyInput): Promise<number | null> {
           comment_id: input.triggerCommentId,
           body: cleanBody,
         });
-        return { data: { id: r.data.id } };
+        return { data: { id: toGithubId(r.data.id) } };
       }
       const r = await input.octokit.rest.issues.createComment({
         owner: input.owner,
@@ -1125,7 +1126,7 @@ async function postReply(p: PostReplyInput): Promise<number | null> {
         issue_number: input.targetNumber,
         body: cleanBody,
       });
-      return { data: { id: r.data.id } };
+      return { data: { id: toGithubId(r.data.id) } };
     },
   });
   if (!guarded.posted || guarded.result === undefined) {

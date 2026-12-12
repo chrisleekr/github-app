@@ -99,7 +99,7 @@
     "@octokit/webhooks": "14.4.0",
     "@octokit/webhooks-types": "^7.6.1",
     "cron-parser": "^5.10.7",
-    "octokit": "^5.0.5",
+    "octokit": "^5.0.7",
     "picomatch": "4.0.7",
     "pino": "^10.4.0",
     "yaml": "^2.9.1",

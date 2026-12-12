@@ -1,6 +1,7 @@
 import { config } from "../config";
 import type { DispatchReason, DispatchTarget } from "../shared/dispatch-types";
 import type { BotContext } from "../types";
+import { toGithubId } from "../utils/github-id";
 import { safePostToGitHub } from "../utils/github-output-guard";
 
 /** Spinner HTML used by claude-code-action for "in progress" state */
@@ -140,7 +141,7 @@ export async function createTrackingComment(
 
   log.info({ trackingCommentId: guarded.result.data.id }, "Created tracking comment");
 
-  return guarded.result.data.id;
+  return toGithubId(guarded.result.data.id);
 }
 
 /**

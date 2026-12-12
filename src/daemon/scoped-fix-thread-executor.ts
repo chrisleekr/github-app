@@ -23,6 +23,7 @@
 import { Octokit } from "octokit";
 
 import { logger } from "../logger";
+import { toGithubId } from "../utils/github-id";
 import { safePostToGitHub } from "../utils/github-output-guard";
 import { SHIP_LOG_EVENTS } from "../workflows/ship/log-fields";
 
@@ -101,7 +102,7 @@ export async function executeScopedFixThread(
     );
     return {
       status: "halted",
-      threadReplyId: guarded.result.data.id,
+      threadReplyId: toGithubId(guarded.result.data.id),
       reason: "agent-sdk invocation pending follow-up",
     };
   } catch (err) {

@@ -20,6 +20,7 @@
 
 import type { Octokit } from "octokit";
 
+import { toGithubId } from "../../utils/github-id";
 import { requireDb } from "..";
 
 // ─── Row types ────────────────────────────────────────────────────────────────
@@ -360,7 +361,7 @@ export async function backfillFromGitHub(input: BackfillInput): Promise<void> {
         repo: input.repo,
         targetType: input.targetType,
         targetNumber: input.targetNumber,
-        commentId: c.id,
+        commentId: toGithubId(c.id),
         surface: "issue-comment",
         inReplyToId: null,
         authorLogin: c.user?.login ?? "",
@@ -397,9 +398,9 @@ export async function backfillFromGitHub(input: BackfillInput): Promise<void> {
           repo: input.repo,
           targetType: "pr",
           targetNumber: input.targetNumber,
-          commentId: c.id,
+          commentId: toGithubId(c.id),
           surface: "review-comment",
-          inReplyToId: typeof c.in_reply_to_id === "number" ? c.in_reply_to_id : null,
+          inReplyToId: c.in_reply_to_id === undefined ? null : toGithubId(c.in_reply_to_id),
           authorLogin: c.user?.login ?? "",
           authorType: c.user?.type ?? "User",
           body: c.body ?? "",

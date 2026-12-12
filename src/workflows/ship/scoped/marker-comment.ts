@@ -13,6 +13,7 @@
 import type { Octokit } from "octokit";
 import type { Logger } from "pino";
 
+import { toGithubId } from "../../../utils/github-id";
 import { safePostToGitHub } from "../../../utils/github-output-guard";
 
 export interface ScopedMarker {
@@ -49,7 +50,7 @@ export async function findCommentByMarker(input: FindCommentByMarkerInput): Prom
   for await (const page of iter) {
     for (const comment of page.data) {
       const body = comment.body ?? "";
-      if (body.includes(input.marker)) return comment.id;
+      if (body.includes(input.marker)) return toGithubId(comment.id);
     }
   }
   return null;
@@ -126,5 +127,5 @@ export async function upsertMarkerComment(input: UpsertMarkerCommentInput): Prom
       `ship.scoped.marker-comment.create: post skipped after secret redaction (matchCount=${guarded.matchCount})`,
     );
   }
-  return guarded.result.data.id;
+  return toGithubId(guarded.result.data.id);
 }

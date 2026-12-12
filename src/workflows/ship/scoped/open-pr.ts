@@ -21,6 +21,7 @@ import type { Octokit } from "octokit";
 import type { Logger } from "pino";
 
 import { logger as rootLogger } from "../../../logger";
+import { toGithubId } from "../../../utils/github-id";
 import { safePostToGitHub } from "../../../utils/github-output-guard";
 import {
   classifyMetaIssue,
@@ -122,7 +123,7 @@ async function findExistingBackLink(input: {
       // marker on a human comment is treated as conversation, not state.
       if (comment.user?.type !== "Bot") continue;
       const body = comment.body ?? "";
-      if (body.includes(ANY_OPEN_PR_MARKER_PREFIX)) return comment.id;
+      if (body.includes(ANY_OPEN_PR_MARKER_PREFIX)) return toGithubId(comment.id);
     }
   }
   return null;
@@ -204,7 +205,7 @@ export async function runOpenPrPolicy(
     );
     return {
       kind: "duplicate",
-      comment_id: guarded.result.data.id,
+      comment_id: toGithubId(guarded.result.data.id),
       existing_marker_comment_id: existingMarkerId,
     };
   }
@@ -250,7 +251,11 @@ export async function runOpenPrPolicy(
       );
     }
     log.warn({ err, comment_id: guarded.result.data.id }, "open_pr classifier failed");
-    return { kind: "classifier-failed", comment_id: guarded.result.data.id, error_message };
+    return {
+      kind: "classifier-failed",
+      comment_id: toGithubId(guarded.result.data.id),
+      error_message,
+    };
   }
 
   if (!verdict.actionable) {
@@ -275,7 +280,7 @@ export async function runOpenPrPolicy(
       );
     }
     log.info({ comment_id: guarded.result.data.id, kind: verdict.kind }, "open_pr non-actionable");
-    return { kind: "non-actionable", comment_id: guarded.result.data.id, verdict };
+    return { kind: "non-actionable", comment_id: toGithubId(guarded.result.data.id), verdict };
   }
 
   return { kind: "actionable", verdict, issue_title: issue.data.title };
@@ -339,7 +344,11 @@ export async function runOpenPr(input: RunOpenPrInput): Promise<OpenPrOutcome> {
       );
     }
     log.warn({ err, comment_id: guarded.result.data.id }, "open_pr branch/PR creation failed");
-    return { kind: "classifier-failed", comment_id: guarded.result.data.id, error_message };
+    return {
+      kind: "classifier-failed",
+      comment_id: toGithubId(guarded.result.data.id),
+      error_message,
+    };
   }
 
   // Post the back-link comment with the marker so future re-triggers
@@ -367,7 +376,7 @@ export async function runOpenPr(input: RunOpenPrInput): Promise<OpenPrOutcome> {
         `ship.scoped.open-pr.back-link: post skipped after secret redaction (matchCount=${guarded.matchCount})`,
       );
     }
-    reply = guarded.result;
+    reply = { data: { id: toGithubId(guarded.result.data.id) } };
   } catch (err) {
     const error_message = err instanceof Error ? err.message : String(err);
     log.error(
