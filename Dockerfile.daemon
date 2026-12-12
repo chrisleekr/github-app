@@ -69,7 +69,7 @@ RUN apt-get update && \
 # `bun run check:claude-code-version` enforces the match in CI, and
 # renovate.json groups the two packages into one PR.
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.337
+ARG CLAUDE_CODE_VERSION=2.1.346
 
 # Tracks 12.x major (unlike the exact pins elsewhere).
 # npm 12 blocks dependency install scripts by default. claude-code needs its
