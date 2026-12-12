@@ -2445,8 +2445,8 @@
 <tbody>
 <tr>
 <td><code>@anthropic-ai/sdk</code></td>
-<td><code>1.15.0</code></td>
-<td>Pins one copy of sdk 1.x shared by <code>@anthropic-ai/claude-agent-sdk</code> (peer <code>&gt;=0.93.0</code>) and <code>@anthropic-ai/bedrock-sdk</code> 1.x (<code>&gt;=1.0.0 &lt;2</code>). It sends API version <code>2026-10-21</code>, which Bedrock accepts only for Claude 4.7 and later, so the Bedrock aliases target 5.5 models. See <a href="https://platform.claude.com/docs/en/api/versioning">API versioning</a>.</td>
+<td><code>1.20.0</code></td>
+<td>Pins one copy of sdk 1.x shared by <code>@anthropic-ai/claude-agent-sdk</code> (peer <code>&gt;=0.93.0</code>) and <code>@anthropic-ai/bedrock-sdk</code> 1.3 (<code>&gt;=1.16.0 &lt;2</code>). It sends API version <code>2026-10-21</code>, which Bedrock accepts only for Claude 4.7 and later, so the Bedrock aliases target 5.5 models. See <a href="https://platform.claude.com/docs/en/api/versioning">API versioning</a>.</td>
 <td>A single copy resolves without it.</td>
 </tr>
 <tr>
@@ -2456,8 +2456,14 @@
 <td><code>onnxruntime-node</code> declares <code>adm-zip &gt;= 0.6.1</code>.</td>
 </tr>
 <tr>
+<td><code>brace-expansion</code></td>
+<td><code>5.1.4</code></td>
+<td>GHSA-qhr7-859c-m2p7 and GHSA-6j4f-fj2g-mc7p (pinned at 5.0.12 when added). Reached via <code>minimatch</code> (<code>^5.0.12</code>) under <code>eslint</code>, dev only.</td>
+<td><code>minimatch</code> declares a <code>brace-expansion</code> floor that includes both fixes.</td>
+</tr>
+<tr>
 <td><code>express-rate-limit</code></td>
-<td><code>8.7.5</code></td>
+<td><code>8.7.6</code></td>
 <td>GHSA-46wh-pxpv-q5gq / CVE-2026-30827 IPv4-mapped IPv6 rate-limit bypass (fixed 8.2.2). Reached via <code>@modelcontextprotocol/sdk</code> (<code>^8.2.1</code>).</td>
 <td><code>@modelcontextprotocol/sdk</code> declares <code>express-rate-limit &gt;= 8.2.2</code>.</td>
 </tr>
@@ -2474,6 +2480,18 @@
 <td><code>@aws-sdk/xml-builder</code> declares <code>fast-xml-parser &gt;= 5.10.1</code>.</td>
 </tr>
 <tr>
+<td><code>flatted</code></td>
+<td><code>3.6.1</code></td>
+<td>The original advisory was not recorded when the pin was added. 3.6.0 and 3.6.1 change only the Rust and Go ports (GHSA-w3xw-5r53-33f3 is Go-only); the JavaScript entry points are unchanged. Reached via <code>flat-cache</code> (<code>^3.4.2</code>) under <code>eslint</code>, dev only.</td>
+<td>The original advisory is identified and <code>flat-cache</code> declares a floor past it.</td>
+</tr>
+<tr>
+<td><code>form-data</code></td>
+<td><code>4.0.7</code></td>
+<td>CVE-2026-12143 (fixed 4.0.6). Reached via <code>@kubernetes/client-node</code> (<code>^4.0.0</code>).</td>
+<td><code>@kubernetes/client-node</code> declares <code>form-data &gt;= 4.0.6</code>.</td>
+</tr>
+<tr>
 <td><code>hono</code></td>
 <td><code>4.13.23</code></td>
 <td>GHSA-gqvv-2mrq-wpjv / CVE-2026-84365, GHSA-g6gw-c38x-mqfc / CVE-2026-84364, GHSA-crvj-82cr-hjcx / CVE-2026-84363 (fixed 4.13.5), plus earlier 4.12.x fixes. Reached via <code>@modelcontextprotocol/sdk</code> (<code>^4.11.4</code>) and <code>@hono/node-server</code> (peer <code>^4</code>).</td>
@@ -2487,8 +2505,8 @@
 </tr>
 <tr>
 <td><code>path-to-regexp</code></td>
-<td><code>9.0.0</code></td>
-<td>Tracks the newest major, outside <code>router</code>'s <code>^8.0.0</code> range. No advisory needs 9.x: GHSA-27v5-c462-wpq7 and GHSA-j3q9-mxjg-w52f are fixed in 8.4.0. <code>router</code>'s <code>pathRegexp.match(path, {decode, end, sensitive, trailing})</code> call works against 9.0.0. Reached via <code>router</code> (<code>^8.0.0</code>) under <code>express</code>.</td>
+<td><code>9.0.1</code></td>
+<td>Tracks the newest major, outside <code>router</code>'s <code>^8.0.0</code> range. No advisory needs 9.x: GHSA-27v5-c462-wpq7 and GHSA-j3q9-mxjg-w52f are fixed in 8.4.0. <code>router</code>'s <code>pathRegexp.match(path, {decode, end, sensitive, trailing})</code> call works against 9.0.x. Reached via <code>router</code> (<code>^8.0.0</code>) under <code>express</code>.</td>
 <td><code>router</code> declares <code>path-to-regexp</code> <code>^9</code>. Dropping it earlier falls back to 8.x, a major downgrade.</td>
 </tr>
 <tr>
@@ -2499,9 +2517,15 @@
 </tr>
 <tr>
 <td><code>undici</code></td>
-<td><code>8.14.0</code></td>
-<td>GHSA-xjj6-f33q-929c / CVE-2026-109869, GHSA-4qv8-2p9j-2685 / CVE-2026-109924, GHSA-f72v-6w45-q472 / CVE-2026-109841 (fixed 8.12.2). Reached via <code>@kubernetes/client-node</code> (<code>^8.7.0</code>).</td>
-<td><code>@kubernetes/client-node</code> declares <code>undici &gt;= 8.12.2</code>.</td>
+<td><code>8.14.1</code></td>
+<td>GHSA-xjj6-f33q-929c / CVE-2026-109869, GHSA-4qv8-2p9j-2685 / CVE-2026-109924, GHSA-f72v-6w45-q472 / CVE-2026-109841 (fixed 8.12.2), plus the thirteen advisories fixed in <a href="https://github.com/nodejs/undici/releases/tag/v8.14.1">8.14.1</a>, including GHSA-fgj4-8x8v-fqhm / CVE-2026-141996 and GHSA-v75p-g438-v7rr / CVE-2026-133890. Reached via <code>@kubernetes/client-node</code> (<code>^8.7.0</code>).</td>
+<td><code>@kubernetes/client-node</code> declares <code>undici &gt;= 8.14.1</code>.</td>
+</tr>
+<tr>
+<td><code>ws</code></td>
+<td><code>8.23.2</code></td>
+<td>CVE-2026-48779 (fixed 8.21.0), GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (fixed 8.23.2). Reached via <code>@kubernetes/client-node</code> (<code>^8.18.2</code>) and its <code>isomorphic-ws</code> peer.</td>
+<td><code>@kubernetes/client-node</code> declares <code>ws &gt;= 8.23.2</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -2881,7 +2905,7 @@
 </span><span id="__span-10-39"><a id="__codelineno-10-39" name="__codelineno-10-39" href="#__codelineno-10-39"></a><span class="k">done</span>
 </span></code></pre></div>
 <p>The policy validates the final Pod after mutation. It binds the digest, controller URL, provider settings, selected credential-key names, and dedicated-node placement. It rejects changed identity labels, extra containers, volumes, annotations, finalizers, lifecycle hooks, security overrides, capability additions, changed environment names, sources, values, or resource budgets, direct node placement, affinity, altered node selectors, priority classes, scheduling/readiness gates, more than one image-pull Secret or one whose name differs from <code>runnerImagePullSecret</code>, altered tolerations, and ephemeral-container updates. The controller repeats the boundary check after create and during reconciliation. Kubernetes recommends final-state validation because mutating admission order is not stable: <a href="https://kubernetes.io/docs/concepts/cluster-administration/admission-webhooks-good-practices/#validate-mutations-before-admission">Admission Webhook Good Practices</a>. The <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">ValidatingAdmissionPolicy reference</a> defines the fail policy, match conditions, parameter, binding, and deny behavior used by the example. The <a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/validating-admission-policy-v1/#ValidatingAdmissionPolicyStatus">policy status API</a> limits <code>typeChecking</code> to expression-checking results, which is why rollout also probes a real admission request.</p>
-<p>Treat the boundary ConfigMap, policy, binding, and namespace labels as cluster-security configuration. The controller needs no write access to them. Grant changes only to the deployment administrator, verify the policy status has no <code>expressionWarnings</code>, and require the negative canary denial before enabling workflows. Under a chart install these are release-managed, so change them through the values file rather than <code>kubectl</code>: a manual edit is reverted on the next sync. <code>bun run test:admission</code> installs the production manifest and renderer in a disposable pinned Kubernetes 1.30 cluster, waits for real binding enforcement, then verifies the exact Pod plus prohibited mutations.</p>
+<p>Treat the boundary ConfigMap, policy, binding, and namespace labels as cluster-security configuration. The controller needs no write access to them. Grant changes only to the deployment administrator, verify the policy status has no <code>expressionWarnings</code>, and require the negative canary denial before enabling workflows. Under a chart install these are release-managed, so change them through the values file rather than <code>kubectl</code>: a manual edit is reverted on the next sync. <code>bun run test:admission</code> installs the production manifest and renderer in a disposable pinned Kubernetes 1.37 cluster, waits for real binding enforcement, then verifies the exact Pod plus prohibited mutations.</p>
 <p>The GitHub admission job runs on GitHub-hosted pull-request runners. The current self-managed GitLab project has no dedicated ephemeral privileged runner, so its kind/DinD job is restricted to the protected default branch and uses digest-pinned job, service, and nested images. Do not enable this job on feature branches through the shared instance runner. GitLab states that privileged jobs can gain root access to the runner host and recommends isolated, ephemeral runners restricted to protected branches: <a href="https://docs.gitlab.com/runner/security/#reduce-the-security-risk-of-using-privileged-containers">runner security</a>.</p>
 <p>The controller separately creates <code>workflow-runner-&lt;attempt UUID&gt;</code> with one deadline-bound HMAC capability. The capability is signed by the controller-only <code>WORKFLOW_RUNNER_CAPABILITY_SECRET</code>, not the shared-daemon key, and the Secret has one owner reference to the exact runner Pod UID. The target-repository token is delivered at most once and its GitHub-reported expiry must be no later than the immutable attempt deadline. A transport reconnect carries no job payload or repository credential. Payload preparation attempts best-effort revocation when delivery fails. After delivery, the runner attempts best-effort revocation after its final repository operation. The controller independently attempts revocation for reconnect, notification, and result-projection tokens through GitHub's <a href="https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token">token self-revocation endpoint</a>, with a ten-second API timeout. Revocation failure does not block terminal handling. The repository token is not stored in PostgreSQL or Kubernetes, so a failed revocation, process crash, or node loss remains bounded by its single-repository scope and authoritative GitHub expiry. A process crash is terminal for that Pod, so <code>restartPolicy: Never</code> lets reconciliation fail the attempt promptly instead of looping a replacement process that cannot safely receive the credential again. Projection retries do not retain runner credentials or compute. Pod deletion uses the normal 30-second grace period. The cleanup receipt means Kubernetes accepted UID-preconditioned deletion, or the exact resource was already absent. A Pod may remain <code>Terminating</code> while finalizers run; the owned Secret is also eligible for garbage collection. Do not automate <code>--force --grace-period=0</code>: <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_delete/">Kubernetes warns that force deletion does not confirm the Pod processes have stopped</a>. If a node is partitioned, verify the node and process state before an operator force-deletes the exact Pod UID. Enable Kubernetes Secret encryption at rest and restrict Secret RBAC to this controller ServiceAccount.</p>
 <h3 id="resourcequota">ResourceQuota<a class="headerlink" href="#resourcequota" title="Permanent link">&para;</a></h3>
