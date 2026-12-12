@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly KIND_VERSION="v0.31.0"
-readonly KUBECTL_VERSION="v1.30.13"
-readonly KIND_NODE_IMAGE="kindest/node:v1.30.13@sha256:8673291894dc400e0fb4f57243f5fdc6e355ceaa765505e0e73941aa1b6e0b80"
+readonly KIND_VERSION="v0.33.0"
+readonly KUBECTL_VERSION="v1.37.0"
+readonly KIND_NODE_IMAGE="kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 readonly CLUSTER_NAME="github-app-admission"
 readonly TOOL_DIR="${PWD}/coverage/admission-tools"
 readonly KUBECONFIG_PATH="${PWD}/coverage/admission-kubeconfig"
@@ -25,20 +25,20 @@ readonly KIND_ASSET="kind-${platform_os}-${platform_arch}"
 # Reviewed upstream release digests. Update each version and all four targets together.
 case "${platform_os}-${platform_arch}" in
   linux-amd64)
-    kind_sha256="eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa"
-    kubectl_sha256="b92bd89b27386b671841d5970b926b645c2ae44e5ca0663cff0f1c836a1530ee"
+    kind_sha256="aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d"
+    kubectl_sha256="6129359f4e1f3848a5572ccb0b26cf28b8ca08cef38c95a765b2f64a2c961a2f"
     ;;
   linux-arm64)
-    kind_sha256="8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4"
-    kubectl_sha256="afed1753b98ab30812203cb469e013082b25502c864f2889e8a0474aac497064"
+    kind_sha256="20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2"
+    kubectl_sha256="922df28df248cc00a9e025f947704f1d1482de64ece54cfe57e61f19eaf1eef3"
     ;;
   darwin-amd64)
-    kind_sha256="a8b3cf77b2ad77aec5bf710d1a2589d9117576132af812885cad41e9dede4d4e"
-    kubectl_sha256="4c51288d7f32eafcbb6762a386b8818ce40b82dc3b99e4f27866317fd7cc9e43"
+    kind_sha256="5a99f26f57246dc9319dd294803313197a0f34d33c525b3ea8b655db5916ece0"
+    kubectl_sha256="d5276c0f4fde77fc446070290f345944a7f1fda153df6b960e5fde93b7a9bccd"
     ;;
   darwin-arm64)
-    kind_sha256="88bf554fe9da6311c9f8c2d082613c002911a476f6b5090e9420b35d84e70c5c"
-    kubectl_sha256="04962f4182b8f0a7260376a91d3fad0ff82c27a32035e9a3eb93465321970ca6"
+    kind_sha256="0c8c7dbe5e23594a198b786c4bc13dacc101fa6196b0cb0b23a1ca44e61f4b4f"
+    kubectl_sha256="583beedaebe422e71d3f1a96acef8b1fef86ea2f09a45ad01aa6c9ce287c1380"
     ;;
 esac
 readonly kind_sha256 kubectl_sha256
