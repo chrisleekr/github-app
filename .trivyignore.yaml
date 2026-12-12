@@ -18,7 +18,154 @@
 
 # When the last entry is removed, write `vulnerabilities: []`. A bare
 # `vulnerabilities:` parses as null, not an empty list.
-vulnerabilities: []
+vulnerabilities:
+  # tar 7.5.22 bundled inside the global npm CLI. One entry per CVE because the
+  # schema takes a single id; the shared fields are YAML anchors.
+  - id: CVE-2026-140118
+    paths: &npm-tar-paths
+      - "usr/lib/node_modules/npm/node_modules/tar/package.json"
+    statement: &npm-tar-statement |
+      tar 7.5.22 denial of service and arbitrary file read/write when it
+      extracts a crafted archive (fixed in 7.5.24, 8.0.0 and 8.0.2). This copy is bundled inside the global npm CLI; the app's own
+      dependency tree has no tar. Within npm it is used only by install, pack,
+      diff and node-gyp header download. The orchestrator never runs npm at
+      runtime: npm runs only at build time (self-upgrade to npm@12, then the
+      Claude Code CLI install from the registry).
+
+      The same copy is reachable in the daemon image (the agent can run
+      `npm install`), so it stays visible there: trivy-scan.yml passes this
+      file to the orchestrator legs only.
+
+      Not fixed by an upgrade: npm 12.2.3 (latest, which the Dockerfile
+      tracks) and npm 11.21.3 both bundle tar 7.5.22. Delete these entries
+      once an npm 12.x release bundles a tar that Trivy reports clean.
+    expired_at: &npm-tar-expiry 2027-01-31
+  - {
+      id: CVE-2026-140119,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140229,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140230,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140231,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140234,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140235,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140236,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140238,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140239,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140240,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140241,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140242,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140244,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140245,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140246,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140247,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140248,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140249,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140250,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140251,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
+  - {
+      id: CVE-2026-140252,
+      paths: *npm-tar-paths,
+      statement: *npm-tar-statement,
+      expired_at: *npm-tar-expiry,
+    }
 #
 # Retired 2026-12-01 (fixed upstream, per each entry's own "delete when fixed"
 # instruction):
