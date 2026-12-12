@@ -21,6 +21,7 @@ import type { Octokit } from "octokit";
 import type { Logger } from "pino";
 
 import { logger as rootLogger } from "../../../logger";
+import { toGithubId } from "../../../utils/github-id";
 import { safePostToGitHub } from "../../../utils/github-output-guard";
 
 export interface RunMergeResult {
@@ -96,7 +97,7 @@ export async function runRebase(input: RunRebaseInput): Promise<RebaseOutcome> {
       );
     }
     log.info({ comment_id: guarded.result.data.id }, "rebase refused (closed or fork PR)");
-    return { kind: "closed", comment_id: guarded.result.data.id };
+    return { kind: "closed", comment_id: toGithubId(guarded.result.data.id) };
   }
 
   const result = await input.runMerge({
@@ -124,7 +125,7 @@ export async function runRebase(input: RunRebaseInput): Promise<RebaseOutcome> {
       );
     }
     log.info({ comment_id: guarded.result.data.id }, "rebase no-op (up to date)");
-    return { kind: "up-to-date", comment_id: guarded.result.data.id };
+    return { kind: "up-to-date", comment_id: toGithubId(guarded.result.data.id) };
   }
 
   if (result.status === "conflict") {
@@ -149,7 +150,11 @@ export async function runRebase(input: RunRebaseInput): Promise<RebaseOutcome> {
       );
     }
     log.info({ comment_id: guarded.result.data.id, conflicts }, "rebase halted (conflicts)");
-    return { kind: "conflict", comment_id: guarded.result.data.id, conflict_paths: conflicts };
+    return {
+      kind: "conflict",
+      comment_id: toGithubId(guarded.result.data.id),
+      conflict_paths: conflicts,
+    };
   }
 
   // status === "merged"
@@ -173,5 +178,5 @@ export async function runRebase(input: RunRebaseInput): Promise<RebaseOutcome> {
     );
   }
   log.info({ comment_id: guarded.result.data.id, merge_commit_sha: sha }, "rebase merged");
-  return { kind: "merged", comment_id: guarded.result.data.id, merge_commit_sha: sha };
+  return { kind: "merged", comment_id: toGithubId(guarded.result.data.id), merge_commit_sha: sha };
 }

@@ -15,6 +15,7 @@ import type { Logger } from "pino";
 
 import { config } from "../../config";
 import { requireDb } from "../../db";
+import { toGithubId } from "../../utils/github-id";
 import { safePostToGitHub } from "../../utils/github-output-guard";
 
 export const SHIP_INTENT_MARKER_PREFIX = "<!-- ship-intent:";
@@ -59,7 +60,7 @@ export async function createTrackingComment(input: CreateTrackingCommentInput): 
       `ship.tracking-comment.create: post skipped after secret redaction (matchCount=${guarded.matchCount})`,
     );
   }
-  return guarded.result.data.id;
+  return toGithubId(guarded.result.data.id);
 }
 
 export interface UpdateTrackingCommentInput {
@@ -114,7 +115,7 @@ export async function findTrackingCommentByMarker(input: {
     });
     for (const comment of result.data) {
       if (typeof comment.body === "string" && comment.body.includes(marker)) {
-        return comment.id;
+        return toGithubId(comment.id);
       }
     }
     if (result.data.length < 100) break;
