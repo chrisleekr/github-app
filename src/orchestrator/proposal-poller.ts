@@ -28,6 +28,7 @@
 import type { Octokit } from "octokit";
 import type { Logger } from "pino";
 
+import { config } from "../config";
 import { getDb } from "../db";
 import {
   approve as approveProposal,
@@ -35,7 +36,6 @@ import {
   listAwaitingForPolling,
 } from "../db/queries/proposals-store";
 import { logger as rootLogger } from "../logger";
-import { isOwnerAllowed } from "../webhook/authorize";
 
 export interface ProposalPollerDeps {
   /**
@@ -232,7 +232,9 @@ async function findThumbsUpApprover(input: FindThumbsUpInput): Promise<string | 
     if (user === null) continue;
     if (user.type === "Bot") continue;
     // Any reactor on a public repo could otherwise claim the approval and lock out the owner.
-    if (!isOwnerAllowed(user.login, input.log).allowed) continue;
+    // Compared inline: isOwnerAllowed warns per rejection, and this runs on every poll.
+    const login = user.login.toLowerCase();
+    if (config.allowedOwners?.some((o) => o.toLowerCase() === login) === false) continue;
     return user.login;
   }
   return null;

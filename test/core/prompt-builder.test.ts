@@ -1032,4 +1032,22 @@ describe("fork PR prompt", () => {
       for (const needle of forbidden) expect(out).toContain(needle);
     }
   });
+
+  it("omits memory-write tool instructions for forks, whose memory server is read-only", () => {
+    const data = makePrData({ baseBranch: "develop" });
+    const repoMemory = [{ id: "m1", category: "architecture", content: "Uses Bun", pinned: false }];
+    const outputs = (isFork: boolean): string[] => {
+      const ctx = makeBotContext({ isPR: true, isFork, repoMemory });
+      const parts = buildPromptParts(ctx, data, 1);
+      return [buildPrompt(ctx, data, 1), parts.append, parts.userMessage];
+    };
+    const writeTools = /save_repo_memory|delete_repo_memory|delete_review_learning/;
+
+    for (const out of outputs(true)) expect(out).not.toMatch(writeTools);
+    const [legacy, append, userMessage] = outputs(false);
+    expect(legacy).toContain("save_repo_memory");
+    expect(legacy).toContain("delete_repo_memory");
+    expect(append).toContain("delete_review_learning");
+    expect(userMessage).toContain("delete_repo_memory");
+  });
 });
