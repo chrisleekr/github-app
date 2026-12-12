@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.18.4](https://github.com/chrisleekr/github-app/compare/v1.18.3...v1.18.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **docker:** patch glibc, zstd and zlib and scope-ignore npm-bundled tar ([#344](https://github.com/chrisleekr/github-app/issues/344)) ([5f33562](https://github.com/chrisleekr/github-app/commit/5f33562836230693f11ab0374225632a1cb6e598))
+* **security:** lock down fork PR runs and gate webhook senders by ALLOWED_OWNERS ([#339](https://github.com/chrisleekr/github-app/issues/339)) ([692fa93](https://github.com/chrisleekr/github-app/commit/692fa9381c4883804565b89b3b94ebc89344986a))
+
 ## [1.18.3](https://github.com/chrisleekr/github-app/compare/v1.18.2...v1.18.3) (2026-11-10)
 
 
