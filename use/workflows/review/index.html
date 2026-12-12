@@ -1881,7 +1881,7 @@ workflow can run on every push.</p>
 <h2 id="no-findings-case">No-findings case<a class="headerlink" href="#no-findings-case" title="Permanent link">&para;</a></h2>
 <p>The agent must still post a top-level review body listing exactly what was checked (files read, classes of issue scanned, tests run) and why no issues were flagged. Silence is indistinguishable from "didn't actually look".</p>
 <h2 id="branch-refresh">Branch refresh<a class="headerlink" href="#branch-refresh" title="Permanent link">&para;</a></h2>
-<p>If the PR head is behind base <strong>and</strong> the branch is not on a fork, the agent rebases onto base, resolves conflicts honestly (reads the surrounding code, runs typecheck and tests, never blindly takes ours/theirs), and force-pushes with <code>--force-with-lease</code>. Fork PRs get a comment asking the contributor to rebase, then the review proceeds against the stale head with affected findings flagged.</p>
+<p>If the PR head is behind base <strong>and</strong> the branch is not on a fork, the agent rebases onto base, resolves conflicts honestly (reads the surrounding code, runs typecheck and tests, never blindly takes ours/theirs), and force-pushes with <code>--force-with-lease</code>. Fork PRs are reviewed against the stale head with affected findings flagged, and the final report asks the contributor to rebase. Fork reviews read code and the API diff and do not run tests.</p>
 <h2 id="outputs">Outputs<a class="headerlink" href="#outputs" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

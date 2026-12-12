@@ -2951,7 +2951,7 @@ except where noted.</p>
 <tr>
 <td><code>auto_review.skipped_fork_pr</code></td>
 <td>info</td>
-<td>The PR's head is on a fork. Checkout resolves the head ref against the base repo, so a fork ref would clone the wrong tree; auto-review declines rather than guess.</td>
+<td>The PR's head is on a fork. No one asked for this run and the head is fork-controlled code, so it needs an explicit trigger (<code>bot:review</code> label or mention).</td>
 </tr>
 <tr>
 <td><code>auto_review.outcome</code></td>
@@ -3566,8 +3566,8 @@ daemon executor.</p>
 <tr>
 <td><code>github.app.token.mint.succeeded</code></td>
 <td>info</td>
-<td><code>installation_id</code>, <code>via</code>, <code>cache_hit</code>, <code>duration_ms</code></td>
-<td>A token was returned (cache when <code>cache_hit:true</code>, else fresh mint).</td>
+<td><code>installation_id</code>, <code>via</code>, <code>cache_hit</code>, <code>duration_ms</code>, <code>fork_pr</code>, <code>scoped_permissions</code></td>
+<td>A token was returned (cache when <code>cache_hit:true</code>, else fresh mint). <code>fork_pr</code> and <code>scoped_permissions</code> (keys only) appear on narrowed fork-run mints.</td>
 </tr>
 <tr>
 <td><code>github.app.token.mint.failed</code></td>

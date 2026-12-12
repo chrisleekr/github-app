@@ -1998,7 +1998,7 @@
 <tbody>
 <tr>
 <td><code>human_took_over</code></td>
-<td>head SHA was authored by a human, not the bot</td>
+<td>head SHA was pushed by a human, not the bot. The <code>pull_request.synchronize</code> reactor judges this from the webhook pusher (plus the commit author in PAT mode); the probe verdict and <code>bot:resume</code> still read the commit author.</td>
 <td>Comment triggers (NL or literal) hand off to the conversational <code>chat-thread</code> executor for a tools-driven reply. Label triggers post a single prose refusal.</td>
 </tr>
 </tbody>

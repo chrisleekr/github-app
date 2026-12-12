@@ -1795,7 +1795,18 @@
 <h2 id="idempotency">Idempotency<a class="headerlink" href="#idempotency" title="Permanent link">&para;</a></h2>
 <p>A duplicate webhook delivery (same <code>X-GitHub-Delivery</code> header) is dropped before any work runs: the side-effecting handlers claim each delivery once via a Valkey <code>SET NX</code> with a 3-day TTL (<code>claimDelivery</code>), and the <code>idx_workflow_runs_inflight</code> index is the durable backstop that rejects a second in-flight run for the same workflow+target if the claim was skipped (issue #202).</p>
 <h2 id="fork-prs">Fork PRs<a class="headerlink" href="#fork-prs" title="Permanent link">&para;</a></h2>
-<p>The bot's installation token cannot push to a fork branch. PR-side workflows (<code>review</code>, <code>resolve</code>, <code>ship</code>) detect this, post a top-level comment asking the contributor to rebase, and proceed against the stale head, flagging affected findings in the final report.</p>
+<p>The bot's installation token cannot push to a fork branch. PR-side workflows (<code>review</code>, <code>resolve</code>, <code>ship</code>) detect this, proceed against the stale head, and ask the contributor to rebase in the final report, flagging affected findings. Fork reviews read code and the API diff and do not run tests. Fork checkouts fetch <code>refs/pull/&lt;n&gt;/head</code> from the base repo and have push disabled.</p>
+<p>A fork's head is written by an outside contributor, so a fork run assumes prompt injection and is locked down:</p>
+<ul>
+<li>Only an <code>ALLOWED_OWNERS</code> login can start it (label or mention). Auto-review never runs on forks.</li>
+<li>The orchestrator decides fork-ness at token-mint time (a deleted head repo counts as a fork; a failed check refuses the run) and mints a single-repo token limited to <code>contents: read</code> plus issue and PR comment writes, intersected with the App's granted permissions. PAT mode refuses fork runs, because a PAT cannot be narrowed. Fork runs also require <code>ALLOWED_OWNERS</code> to be set, because without it the sender gates pass everyone.</li>
+<li>The checkout has no stored git credential (removed before any file is written), no push URL, and fork symlinks are written as plain files. Repo environment variables are neither sent to the daemon nor written to a <code>.env</code> file on fork runs.</li>
+<li>The agent's built-in tools are an allowlist (<code>Read</code>, <code>Write</code>, <code>Edit</code>, <code>Glob</code>, <code>Grep</code>), and <code>Bash</code>, <code>WebFetch</code>, <code>WebSearch</code>, <code>Task</code>, <code>Agent</code> and <code>NotebookEdit</code> are also denied, no GitHub token in its environment, and no <code>context7</code>, <code>resolve_review_thread</code> or <code>merge_readiness</code> MCP servers.</li>
+<li>A PreToolUse hook confines every file path to the checkout by resolved path, so the agent cannot read process environments, credential files, other job workspaces or the artifacts dir. The only write allowed outside the checkout is the captured report file, and writes into any <code>.git</code> directory are denied so the agent cannot set git hooks or <code>core.fsmonitor</code>.</li>
+<li>On every run, not only forks, <code>SendMessage</code>, <code>ListAgents</code> and other tools that reach outside the job are denied and the CLI refuses inbound cross-session messages, so one job's agent cannot steer another job's agent on the same daemon.</li>
+<li>Repo memory is read-only, and the orchestrator persists no memories or review learnings from fork runs, so a poisoned run cannot steer later ones.</li>
+<li>The prompt tells the agent that every repository file, the diff, PR text and comments are untrusted data.</li>
+</ul>
 
 
 
