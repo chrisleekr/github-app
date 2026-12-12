@@ -296,7 +296,43 @@ export async function getPrDiff(deps: GithubStateDeps, prNumber: number): Promis
   );
 }
 
-export async function getPrFiles(deps: GithubStateDeps, prNumber: number): Promise<string> {
+export async function getPrFiles(
+  deps: GithubStateDeps,
+  prNumber: number,
+  path?: string,
+): Promise<string> {
+  // Why: the whole-PR diff is capped, so a caller without git (fork runs) reads each file's patch by path to cover the rest.
+  if (path !== undefined) {
+    const files = await retryWithBackoff(
+      () =>
+        deps.octokit.paginate(deps.octokit.rest.pulls.listFiles, {
+          owner: deps.owner,
+          repo: deps.repo,
+          pull_number: prNumber,
+          per_page: 100,
+        }),
+      { log: deps.log, op: "github.state.pr_file_patch" },
+    );
+    const file = files.find((f) => f.filename === path);
+    if (file === undefined) return serialize({ pr_number: prNumber, path, found: false });
+    // GitHub omits `patch` for binary files and very large diffs.
+    const { text, truncated } = truncate(file.patch ?? "", MAX_DIFF_BYTES);
+    return serialize(
+      {
+        pr_number: prNumber,
+        path,
+        found: true,
+        status: file.status,
+        ...(file.previous_filename !== undefined
+          ? { previous_filename: file.previous_filename }
+          : {}),
+        patch: text,
+        patch_available: file.patch !== undefined,
+        truncated,
+      },
+      MAX_DIFF_BYTES + 4_000,
+    );
+  }
   const result = await retryWithBackoff(
     () =>
       deps.octokit.rest.pulls.listFiles({

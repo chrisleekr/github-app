@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { Octokit } from "octokit";
 
-import { dispatchGithubStateTool, GITHUB_STATE_TOOLS } from "../../src/github/state-fetchers";
+import {
+  dispatchGithubStateTool,
+  getPrFiles,
+  GITHUB_STATE_TOOLS,
+} from "../../src/github/state-fetchers";
 import { makeSilentLogger } from "../factories";
 
 interface FakeOctokitOptions {
@@ -209,6 +213,33 @@ describe("dispatchGithubStateTool: happy paths", () => {
     expect(result.isError).toBeUndefined();
     const parsed = JSON.parse(result.content) as { file_count: number };
     expect(parsed.file_count).toBe(1);
+  });
+
+  it("getPrFiles with a path returns that file's patch across pages", async () => {
+    const files = [
+      { filename: "a.ts", status: "modified", patch: "@@ -1 +1 @@\n-old\n+new" },
+      { filename: "img.png", status: "added" },
+    ];
+    const octokit = {
+      paginate: () => Promise.resolve(files),
+      rest: { pulls: { listFiles: () => Promise.resolve({ data: [] }) } },
+    } as unknown as Octokit;
+    const deps = { octokit, ...repo };
+
+    const hit = JSON.parse(await getPrFiles(deps, 1, "a.ts")) as Record<string, unknown>;
+    expect(hit).toMatchObject({
+      found: true,
+      status: "modified",
+      patch_available: true,
+      truncated: false,
+    });
+    expect(hit["patch"]).toContain("+new");
+
+    const binary = JSON.parse(await getPrFiles(deps, 1, "img.png")) as Record<string, unknown>;
+    expect(binary).toMatchObject({ found: true, patch: "", patch_available: false });
+
+    const missing = JSON.parse(await getPrFiles(deps, 1, "nope.ts")) as Record<string, unknown>;
+    expect(missing).toEqual({ pr_number: 1, path: "nope.ts", found: false });
   });
 
   it("list_pr_comments rejects non-positive-integer page", async () => {
