@@ -140,7 +140,7 @@ server.tool(
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- MCP SDK migration to registerTool is out of scope for this server
 server.tool(
   "get_pr_files",
-  "List files changed in a PR with status and per-file additions/deletions/changes. Up to 250 files; `files_truncated` says when more exist. Cheaper than get_pr_diff. Pass `path` to get that one file's patch instead, for files a truncated get_pr_diff did not show.",
+  "List files changed in a PR with status and per-file additions/deletions/changes. Lists as many files as fit the response cap; `files_truncated` says when more exist. Cheaper than get_pr_diff. Pass `path` to get that one file's patch instead, for files a truncated get_pr_diff did not show.",
   {
     pr_number: z.number().int().positive().describe("The pull request number"),
     path: z.string().min(1).optional().describe("Return only this file's patch"),

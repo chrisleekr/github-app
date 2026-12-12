@@ -187,9 +187,12 @@ describe("dispatchGithubStateTool: happy paths", () => {
     expect(log.warn).not.toHaveBeenCalled();
   });
 
-  it("get_pr_files lists every paginated file up to the cap and flags the rest", async () => {
-    const files = Array.from({ length: 251 }, (_, i) => ({
-      filename: `f${String(i)}.ts`,
+  it.each([
+    ["short paths", 251, 10],
+    ["long paths", 251, 226],
+  ])("get_pr_files with %s stays valid JSON and flags omitted files", async (_n, count, len) => {
+    const files = Array.from({ length: count }, (_, i) => ({
+      filename: `${String(i).padStart(4, "0")}${"d".repeat(len - 4)}`,
       status: "modified",
       additions: 3,
       deletions: 1,
@@ -204,13 +207,16 @@ describe("dispatchGithubStateTool: happy paths", () => {
       { id: "x", name: "get_pr_files", input: { pr_number: 1 } },
     );
     expect(result.isError).toBeUndefined();
+    expect(result.content.length).toBeLessThanOrEqual(60_000);
     const parsed = JSON.parse(result.content) as {
       file_count: number;
       files_truncated: boolean;
       files: unknown[];
     };
-    expect(parsed).toMatchObject({ file_count: 251, files_truncated: true });
-    expect(parsed.files).toHaveLength(250);
+    expect(parsed.file_count).toBe(count);
+    expect(parsed.files_truncated).toBe(parsed.files.length < count);
+    if (len === 10) expect(parsed.files).toHaveLength(count);
+    else expect(parsed.files_truncated).toBe(true);
   });
 
   it("getPrFiles with a path returns that file's patch across pages", async () => {

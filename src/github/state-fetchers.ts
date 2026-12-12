@@ -296,9 +296,6 @@ export async function getPrDiff(deps: GithubStateDeps, prNumber: number): Promis
   );
 }
 
-// Keeps the file list inside MAX_TEXT_BYTES; an entry with a 120-character path serialises to about 190 bytes.
-const MAX_LISTED_FILES = 250;
-
 export async function getPrFiles(
   deps: GithubStateDeps,
   prNumber: number,
@@ -337,18 +334,27 @@ export async function getPrFiles(
       MAX_DIFF_BYTES + 4_000,
     );
   }
-  return serialize({
-    pr_number: prNumber,
-    file_count: files.length,
-    files_truncated: files.length > MAX_LISTED_FILES,
-    files: files.slice(0, MAX_LISTED_FILES).map((f) => ({
+  // Entries are added until the byte budget is spent, so the list never trips serialize's overflow envelope, which would drop files_truncated too.
+  const entries = [];
+  let bytes = 0;
+  for (const f of files) {
+    const entry = {
       filename: f.filename,
       status: f.status,
       additions: f.additions,
       deletions: f.deletions,
       changes: f.changes,
       ...(f.previous_filename !== undefined ? { previous_filename: f.previous_filename } : {}),
-    })),
+    };
+    bytes += JSON.stringify(entry).length + 1;
+    if (bytes > MAX_TEXT_BYTES - 1_000) break;
+    entries.push(entry);
+  }
+  return serialize({
+    pr_number: prNumber,
+    file_count: files.length,
+    files_truncated: entries.length < files.length,
+    files: entries,
   });
 }
 
@@ -456,7 +462,7 @@ export const GITHUB_STATE_TOOLS: readonly LLMTool[] = [
   {
     name: "get_pr_files",
     description:
-      "List the files changed in a PR with status (added/modified/removed/renamed) and per-file additions/deletions/changes. Up to 250 files; `files_truncated` says when more exist. Use to size a PR (file count, breadth of change), reason about scope, or check whether a specific path was touched. Cheaper than get_pr_diff.",
+      "List the files changed in a PR with status (added/modified/removed/renamed) and per-file additions/deletions/changes. Lists as many files as fit the response cap; `files_truncated` says when more exist. Use to size a PR (file count, breadth of change), reason about scope, or check whether a specific path was touched. Cheaper than get_pr_diff.",
     input_schema: {
       type: "object",
       properties: {
