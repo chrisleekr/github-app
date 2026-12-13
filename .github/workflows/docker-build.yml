@@ -217,7 +217,7 @@ jobs:
   merge:
     name: Merge manifest (${{ matrix.variant }})
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     # Least-privilege override: this job is the only one that publishes
     # Sigstore-signed attestations, so it gets `id-token: write` (Sigstore

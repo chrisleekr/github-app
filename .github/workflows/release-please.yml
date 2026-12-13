@@ -37,7 +37,7 @@ permissions: {}
 jobs:
   release-please:
     name: Release Please (${{ github.ref_name }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: write # release commit, tag, GitHub release
@@ -86,7 +86,7 @@ jobs:
     # Stable channel only: beta prereleases do not sync the chart (chart tracks
     # stable v<x.y.z>). Fires only when this push actually cut a release.
     if: needs.release-please.outputs.release_created == 'true' && github.ref_name == 'main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     # No GITHUB_TOKEN scopes: the cross-repo dispatch is authenticated with
     # RELEASE_TOKEN (a PAT), the only credential that can reach another repo.
