@@ -50,6 +50,10 @@ export const CLAUDE_CODE_IDENTIFIER = "You are Claude Code, Anthropic's official
  * models reject it.
  */
 export const MODEL_MAP: Readonly<Record<string, Readonly<Record<Provider, string>>>> = {
+  "sonnet-5-6": {
+    anthropic: "claude-sonnet-5-6",
+    bedrock: "global.anthropic.claude-sonnet-5-6",
+  },
   "sonnet-5-5": {
     anthropic: "claude-sonnet-5-5",
     bedrock: "global.anthropic.claude-sonnet-5-5",
@@ -72,10 +76,15 @@ export function resolveModelId(aliasOrId: string, provider: Provider): string {
 }
 
 /**
- * `thinking` field for a resolved model ID. Thinking is on by default and counts
- * toward max_tokens; Sonnet 5.5 rejects "disabled", so it gets its lowest setting.
+ * Thinking is on by default and counts toward max_tokens, so each model gets
+ * the lowest setting it accepts. Sonnet 5.5 rejects "disabled".
  */
-function thinkingField(model: string): { thinking?: { type: string } } {
+function thinkingFields(model: string): {
+  thinking?: { type: string };
+  output_config?: { effort: string };
+} {
+  // Sonnet 5.6 cannot turn thinking off, so low effort keeps these short calls fast.
+  if (model.includes("sonnet-5-6")) return { output_config: { effort: "low" } };
   if (model.includes("sonnet-5-5")) return { thinking: { type: "between_tools" } };
   if (model.includes("haiku-5-5")) return { thinking: { type: "disabled" } };
   return {};
@@ -108,7 +117,8 @@ export type LLMContentBlock =
       readonly content: string;
       readonly is_error?: boolean;
     }
-  | { readonly type: "thinking"; readonly thinking: string; readonly signature: string };
+  | { readonly type: "thinking"; readonly thinking: string; readonly signature: string }
+  | { readonly type: "redacted_thinking"; readonly data: string };
 
 /** A message in a tool-use-aware turn, content may be a string or block array. */
 export interface LLMRichMessage {
@@ -332,7 +342,7 @@ export function buildRequest(
     model: p.model,
     max_tokens: p.maxTokens,
     messages: p.messages.map((m) => ({ role: m.role, content: m.content })),
-    ...thinkingField(p.model),
+    ...thinkingFields(p.model),
   };
   if (system !== undefined) base["system"] = system;
   return base;
@@ -348,7 +358,7 @@ export function buildRichRequest(
     model: p.model,
     max_tokens: p.maxTokens,
     messages: p.messages.map((m) => ({ role: m.role, content: m.content })),
-    ...thinkingField(p.model),
+    ...thinkingFields(p.model),
   };
   if (system !== undefined) base["system"] = system;
   if (p.tools !== undefined && p.tools.length > 0) {
@@ -358,7 +368,7 @@ export function buildRichRequest(
   return base;
 }
 
-// Sonnet 5.5 rejects forced tool_choice (any/tool) with a 400; callers use "auto".
+// Sonnet 5.5 and 5.6 reject forced tool_choice (any/tool) with a 400; callers use "auto".
 function toolChoiceWire(c: LLMToolChoice): unknown {
   if (c === "auto") return { type: "auto" };
   if (c === "any") return { type: "any" };
@@ -391,6 +401,7 @@ export interface AnthropicRichMessageResponse {
     input?: unknown;
     thinking?: string;
     signature?: string;
+    data?: string;
   }[];
   readonly model: string;
   readonly usage: { input_tokens: number; output_tokens: number };
@@ -423,6 +434,9 @@ export function parseAnthropicRichResponse(raw: AnthropicRichMessageResponse): L
         thinking: block.thinking ?? "",
         signature: block.signature,
       });
+    } else if (block.type === "redacted_thinking" && typeof block.data === "string") {
+      // The API can reject the next tool request with a 400 if this is missing.
+      content.push({ type: "redacted_thinking", data: block.data });
     }
     // Other block types (e.g. citations) are dropped: we only round-trip the
     // shapes the tool loop reasons about.
@@ -755,7 +769,11 @@ const RATE_SHEET_USD_PER_TOKEN: Readonly<Record<string, { input: number; output:
   // Haiku 4.5
   "claude-haiku-4-5-20251001": { input: 1.0 / 1_000_000, output: 5.0 / 1_000_000 },
   "anthropic.claude-haiku-4-5-20251001-v1:0": { input: 1.0 / 1_000_000, output: 5.0 / 1_000_000 },
-  // Sonnet 5.5, the triage default (platform.claude.com/docs/en/models/overview).
+  // Sonnet 5.6, the triage default (platform.claude.com/docs/en/models/overview).
+  "claude-sonnet-5-6": { input: 2.0 / 1_000_000, output: 10.0 / 1_000_000 },
+  "anthropic.claude-sonnet-5-6": { input: 2.0 / 1_000_000, output: 10.0 / 1_000_000 },
+  "global.anthropic.claude-sonnet-5-6": { input: 2.0 / 1_000_000, output: 10.0 / 1_000_000 },
+  // Sonnet 5.5
   "claude-sonnet-5-5": { input: 2.0 / 1_000_000, output: 10.0 / 1_000_000 },
   "anthropic.claude-sonnet-5-5": { input: 2.0 / 1_000_000, output: 10.0 / 1_000_000 },
   "global.anthropic.claude-sonnet-5-5": { input: 2.0 / 1_000_000, output: 10.0 / 1_000_000 },

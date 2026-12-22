@@ -188,7 +188,7 @@ A daemon process handles up to its advertised `maxConcurrentJobs` at a time. Sca
 
 On every event the orchestrator evaluates:
 
-1. **Triage.** A single-turn Haiku call returns `{heavy, confidence, rationale}`. `heavy=true` is one trigger.
+1. **Triage.** A single-turn `TRIAGE_MODEL` call returns `{heavy, confidence, rationale}`. `heavy=true` is one trigger.
 2. **Overflow.** If `queue_length ≥ EPHEMERAL_DAEMON_SPAWN_QUEUE_THRESHOLD` **and** the persistent pool has zero free slots, that's the other trigger.
 3. **Cooldown.** Spawns are rate-limited by `EPHEMERAL_DAEMON_SPAWN_COOLDOWN_MS`. During cooldown, heavy/overflow signals **don't** spawn: the job falls back to `persistent-daemon` and waits.
 4. **Spawn.** When both a trigger fires and cooldown has elapsed, the orchestrator creates a bare Pod via the K8s API. A K8s API failure yields `dispatch_reason=ephemeral-spawn-failed` and the job is rejected with a tracking-comment infra error.

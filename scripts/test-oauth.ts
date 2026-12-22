@@ -30,8 +30,8 @@ console.log(`token prefix: ${token.slice(0, 12)}…  length: ${String(token.leng
 const client = new Anthropic({ authToken: token });
 
 const MODELS: readonly { label: string; id: string }[] = [
-  { label: "sonnet-5-5", id: "claude-sonnet-5-5" },
-  { label: "opus-5 (default)", id: "claude-opus-5" },
+  { label: "sonnet-5-6", id: "claude-sonnet-5-6" },
+  { label: "opus-5-6 (default)", id: "claude-opus-5-6" },
   { label: "haiku-5-5", id: "claude-haiku-5-5" },
 ];
 
