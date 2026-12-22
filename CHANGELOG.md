@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.19.0](https://github.com/chrisleekr/github-app/compare/v1.18.4...v1.19.0) (2026-12-22)
+
+
+### Features
+
+* **ai:** default to Claude Sonnet 5.6 and Opus 5.6 ([#350](https://github.com/chrisleekr/github-app/issues/350)) ([2006695](https://github.com/chrisleekr/github-app/commit/2006695672401ed9ba32ecfd086348c7655f4d5d))
+
+
+### Bug Fixes
+
+* **workflows:** send DISCUSSION_DIGEST_MODEL to isolated runners ([#352](https://github.com/chrisleekr/github-app/issues/352)) ([cc87ac9](https://github.com/chrisleekr/github-app/commit/cc87ac9df766ce444cc882deecaa254794e776ce))
+
 ## [1.18.4](https://github.com/chrisleekr/github-app/compare/v1.18.3...v1.18.4) (2026-12-12)
 
 
