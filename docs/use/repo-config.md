@@ -109,8 +109,8 @@ config:
 # AGENT_MAX_TURNS falling back to DEFAULT_MAXTURNS); the config can lower a
 # ceiling, never raise one.
 defaults:
-  # Omit to inherit the server default (CLAUDE_MODEL, else claude-opus-5).
-  model: "claude-opus-5"
+  # Omit to inherit the server default (CLAUDE_MODEL, else claude-opus-5-6).
+  model: "claude-opus-5-6"
   max_turns: 120
   timeout: 45m
   # Additive only. Appended to the tools the workflow already needs, never a
@@ -134,7 +134,7 @@ workflows:
     timeout: 60m
   review:
     enabled: true
-    model: "claude-opus-5"
+    model: "claude-opus-5-6"
     # Hides changed files matching any of these globs from the reviewer. Every entry is an exclusion; no leading "!"
     # needed. picomatch, dot: true. Keep this to genuinely generated or
     # vendored output. Docs are NOT filtered: prose drifting from the code is
@@ -248,12 +248,12 @@ repo excluded cannot kill someone else's in-flight run.
 
 ### Agent knobs (`defaults` and every `workflows.<name>` except `ship`)
 
-| Key                   | Type       | Default | Effect                                                                                                                    |
-| --------------------- | ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `model`               | string     | server  | Model ID for this repo's runs. Falls back to `CLAUDE_MODEL`, else `claude-opus-5`. Max 128 chars. Not clamped, see below. |
-| `max_turns`           | int 1..500 | server  | Agent turn cap. Clamped down by `AGENT_MAX_TURNS ?? DEFAULT_MAXTURNS`, never up.                                          |
-| `timeout`             | duration   | server  | Wall-clock cap, e.g. `45m`, `30s`, `2h`. Clamped down by `AGENT_TIMEOUT_MS`.                                              |
-| `extra_allowed_tools` | string[]   | `[]`    | **Additive.** Appended to the workflow's own tool list; never a replacement. Max 50 entries.                              |
+| Key                   | Type       | Default | Effect                                                                                                                      |
+| --------------------- | ---------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `model`               | string     | server  | Model ID for this repo's runs. Falls back to `CLAUDE_MODEL`, else `claude-opus-5-6`. Max 128 chars. Not clamped, see below. |
+| `max_turns`           | int 1..500 | server  | Agent turn cap. Clamped down by `AGENT_MAX_TURNS ?? DEFAULT_MAXTURNS`, never up.                                            |
+| `timeout`             | duration   | server  | Wall-clock cap, e.g. `45m`, `30s`, `2h`. Clamped down by `AGENT_TIMEOUT_MS`.                                                |
+| `extra_allowed_tools` | string[]   | `[]`    | **Additive.** Appended to the workflow's own tool list; never a replacement. Max 50 entries.                                |
 
 `workflows.review` accepts three more:
 
@@ -383,7 +383,7 @@ server env ceiling  ->  defaults:  ->  workflows.<name>:
 ```
 
 - `model`: the workflow entry wins over `defaults`, which wins over
-  `CLAUDE_MODEL`, which falls back to `claude-opus-5`.
+  `CLAUDE_MODEL`, which falls back to `claude-opus-5-6`.
 - `max_turns`: `min(resolved value, AGENT_MAX_TURNS ?? DEFAULT_MAXTURNS)`. One
   ceiling, picked the same way the runtime picks it: `AGENT_MAX_TURNS` overrides
   `DEFAULT_MAXTURNS` when both are set, so clamping against both would enforce a

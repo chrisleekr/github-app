@@ -22,6 +22,11 @@ describe("resolveModelId", () => {
     expect(resolveModelId("sonnet-5-5", "bedrock")).toBe("global.anthropic.claude-sonnet-5-5");
   });
 
+  it("resolves the sonnet-5-6 alias for both providers", () => {
+    expect(resolveModelId("sonnet-5-6", "anthropic")).toBe("claude-sonnet-5-6");
+    expect(resolveModelId("sonnet-5-6", "bedrock")).toBe("global.anthropic.claude-sonnet-5-6");
+  });
+
   it("falls through unchanged for an unknown alias (explicit pinning)", () => {
     expect(resolveModelId("claude-3-7-sonnet-snapshot-20260301", "anthropic")).toBe(
       "claude-3-7-sonnet-snapshot-20260301",
@@ -29,7 +34,7 @@ describe("resolveModelId", () => {
   });
 
   it("MODEL_MAP is a frozen-shape snapshot (no accidental growth in tests)", () => {
-    expect(Object.keys(MODEL_MAP).sort()).toEqual(["haiku-5-5", "sonnet-5-5"]);
+    expect(Object.keys(MODEL_MAP).sort()).toEqual(["haiku-5-5", "sonnet-5-5", "sonnet-5-6"]);
   });
 });
 
@@ -124,6 +129,16 @@ describe("buildRequest: shaping the SDK payload", () => {
     }
     expect(buildRequest({ ...base, model: "some-raw-id" })).not.toHaveProperty("thinking");
     expect(buildRichRequest({ ...base, model: "some-raw-id" })).not.toHaveProperty("thinking");
+  });
+
+  it("sends Sonnet 5.6 low effort and no `thinking` field", () => {
+    const base = { messages: [{ role: "user", content: "hi" }] as const, maxTokens: 256 };
+    for (const model of ["claude-sonnet-5-6", "global.anthropic.claude-sonnet-5-6"]) {
+      for (const req of [buildRequest({ ...base, model }), buildRichRequest({ ...base, model })]) {
+        expect(req["output_config"]).toEqual({ effort: "low" });
+        expect(req).not.toHaveProperty("thinking");
+      }
+    }
   });
 
   it("includes `system` verbatim when supplied", () => {
@@ -341,11 +356,14 @@ describe("estimateHaikuCostUsd", () => {
     ).toBeCloseTo(6.0, 6);
   });
 
-  it("matches the Sonnet 5.5 rate sheet ($2 input / $10 output per 1M) on both providers", () => {
+  it("matches the Sonnet 5.5 and 5.6 rate sheet ($2 input / $10 output per 1M) on both providers", () => {
     for (const id of [
       "claude-sonnet-5-5",
       "anthropic.claude-sonnet-5-5",
       "global.anthropic.claude-sonnet-5-5",
+      "claude-sonnet-5-6",
+      "anthropic.claude-sonnet-5-6",
+      "global.anthropic.claude-sonnet-5-6",
     ]) {
       expect(
         estimateHaikuCostUsd({ inputTokens: 1_000_000, outputTokens: 1_000_000 }, id),

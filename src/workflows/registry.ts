@@ -97,7 +97,7 @@ export const RegistryEntrySchema = z.object({
   requiresPrior: WorkflowNameSchema.nullable(),
   steps: z.array(WorkflowNameSchema),
   handler: z.custom<WorkflowHandler>((v) => typeof v === "function", {
-    message: "handler must be a function reference",
+    error: "handler must be a function reference",
   }),
 });
 export type RegistryEntry = z.infer<typeof RegistryEntrySchema>;
@@ -105,20 +105,20 @@ export type RegistryEntry = z.infer<typeof RegistryEntrySchema>;
 export const RegistrySchema = z
   .array(RegistryEntrySchema)
   .refine((entries) => new Set(entries.map((e) => e.name)).size === entries.length, {
-    message: "workflow names must be unique",
+    error: "workflow names must be unique",
   })
   .refine((entries) => new Set(entries.map((e) => e.label)).size === entries.length, {
-    message: "labels must be unique",
+    error: "labels must be unique",
   })
   .refine(
     (entries) => {
       const names = new Set(entries.map((e) => e.name));
       return entries.every((e) => e.steps.every((s) => names.has(s)));
     },
-    { message: "every step must reference an existing workflow name" },
+    { error: "every step must reference an existing workflow name" },
   )
   .refine((entries) => entries.every((e) => e.steps.length === 0 || e.requiresPrior === null), {
-    message: "composite workflows (non-empty steps) must have requiresPrior === null",
+    error: "composite workflows (non-empty steps) must have requiresPrior === null",
   });
 export type Registry = z.infer<typeof RegistrySchema>;
 

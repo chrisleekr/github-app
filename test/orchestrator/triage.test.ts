@@ -5,7 +5,7 @@
  * means the module-level circuit breaker is fresh per run.
  */
 
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 
 import {
   _createLLMClientForTests,
@@ -99,6 +99,23 @@ describe("triageRequest: happy path", () => {
     );
     const r = await triageRequest(makeInput(), client);
     expect(r.outcome).toBe("result");
+  });
+});
+
+describe("triageRequest: slow answers", () => {
+  it("accepts an answer slower than 10s that still beats the call timeout", async () => {
+    const client = makeStubClient(() => {
+      setSystemTime(Date.now() + 15_000);
+      return Promise.resolve(
+        responseText(JSON.stringify({ heavy: true, confidence: 1.0, rationale: "slow but valid" })),
+      );
+    });
+    try {
+      const r = await triageRequest(makeInput(), client);
+      expect(r.outcome).toBe("result");
+    } finally {
+      setSystemTime();
+    }
   });
 });
 

@@ -14,9 +14,10 @@
  * Cooldown: `cooldownMs` (60s default). After cooldown elapses while open,
  * the NEXT call is allowed through as the half-open probe.
  *
- * SC-005 compliance: with a 60s cooldown and 1 probe per cycle, error-path
- * cost is bounded to ~60 calls/hour × ~US$0.001 ≈ US$0.06/hour against the
- * US$1/hour budget.
+ * Outage cost: a 60s cooldown with 1 probe per cycle allows ~60 calls/hour.
+ * The caller's token cap sets the price of each call. At the triage defaults
+ * (4096 tokens, Sonnet 5.6) output costs at most ~US$0.04 per model turn, so
+ * ~US$2.50/hour, or double when triage uses tools.
  */
 
 export type CircuitBreakerState = "closed" | "open" | "half-open";

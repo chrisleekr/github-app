@@ -1,11 +1,8 @@
 /**
  * Test assertion helpers.
  *
- * Why this file exists: Bun's type declarations for `expect(x).rejects.toThrow(...)`
- * return `void` instead of `Promise<void>`, causing ESLint's `await-thenable` and
- * `no-confusing-void-expression` rules to fire on `await expect(...).rejects.toThrow(...)`
- * patterns even though they work at runtime. Rather than broadly disabling those rules
- * for all test files, we use an explicit try/catch helper that is type-safe.
+ * Why this file exists: `expect(x).rejects.toThrow(...)` does not say what was
+ * thrown when the rejection is not an `Error`. `expectToReject` names the actual type.
  */
 
 import { expect } from "bun:test";

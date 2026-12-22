@@ -104,7 +104,7 @@ const scopedThreadRefSchema = z
     endLine: z.number().int().positive(),
   })
   .refine(({ startLine, endLine }) => endLine >= startLine, {
-    message: "endLine must be greater than or equal to startLine",
+    error: "endLine must be greater than or equal to startLine",
   });
 
 const scopedJobContextSchema = z.discriminatedUnion("jobKind", [
@@ -266,7 +266,7 @@ const scopedJobResultSchema = z.discriminatedUnion("jobKind", [
       reason: z.string().optional(),
     })
     .refine((v) => v.status !== "succeeded" || v.rebaseOutcome !== undefined, {
-      message: "rebaseOutcome is required when scoped-rebase status is succeeded",
+      error: "rebaseOutcome is required when scoped-rebase status is succeeded",
       path: ["rebaseOutcome"],
     }),
   z.object({

@@ -88,7 +88,7 @@ const verdictSchema = z
             note: z.string().min(1).optional(),
           })
           .refine((e) => e.file !== undefined || e.note !== undefined, {
-            message: "evidence entry must have at least one of `file` or `note`",
+            error: "evidence entry must have at least one of `file` or `note`",
           }),
       )
       .default([]),

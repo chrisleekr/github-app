@@ -151,7 +151,7 @@ describe("configSchema: Anthropic provider", () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.provider).toBe("anthropic");
-      expect(result.data.model).toBe("claude-opus-5");
+      expect(result.data.model).toBe("claude-opus-5-6");
     }
   });
 
@@ -637,11 +637,23 @@ describe("configSchema: ship workflow defaults", () => {
   });
 });
 
-describe("configSchema: discussion-digest model", () => {
-  it("defaults digestModel to sonnet-5-5", () => {
+describe("configSchema: triage defaults", () => {
+  it("leaves room for thinking in the token cap and the timeout", () => {
     const result = configSchema.safeParse({ ...ANTHROPIC_BASE });
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.digestModel).toBe("sonnet-5-5");
+    if (result.success) {
+      expect(result.data.triageModel).toBe("sonnet-5-6");
+      expect(result.data.triageMaxTokens).toBe(4_096);
+      expect(result.data.triageTimeoutMs).toBe(20_000);
+    }
+  });
+});
+
+describe("configSchema: discussion-digest model", () => {
+  it("defaults digestModel to sonnet-5-6", () => {
+    const result = configSchema.safeParse({ ...ANTHROPIC_BASE });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.digestModel).toBe("sonnet-5-6");
   });
 
   it("accepts an explicit digestModel override", () => {

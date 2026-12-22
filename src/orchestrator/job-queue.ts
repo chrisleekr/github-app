@@ -27,7 +27,7 @@ const threadRefSchema = z
     endLine: z.number().int().positive(),
   })
   .refine(({ startLine, endLine }) => endLine >= startLine, {
-    message: "endLine must be greater than or equal to startLine",
+    error: "endLine must be greater than or equal to startLine",
   });
 
 export type ScopedThreadRef = z.infer<typeof threadRefSchema>;

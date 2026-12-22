@@ -365,13 +365,13 @@ Wired sites (`site` value): `triage-orchestrator`, `chat-thread`, `discussion-di
 
 The triage circuit breaker caps the blast radius of a Claude/Bedrock outage. It emits a structured `circuit.*` event family in addition to the existing `triage circuit breaker transition` line. The schema is pinned by `circuit-breaker-log-fields.ts#CircuitLogFieldsSchema`; emit wiring lives in `triage.ts` on the shared breaker's `onEvent` hook. `deliveryId` appears on the paired caller-side short-circuit / fallback lines via the per-request child logger.
 
-| Event               | Level | Fields                                                                | Meaning                                                                                              |
-| ------------------- | ----- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `circuit.opened`    | warn  | `from`, `consecutive_failures`, `latency_tripped`                     | Breaker tripped to open. `latency_tripped:true` is a slow-call trip; `false` is a thrown-error trip. |
-| `circuit.half_open` | info  | `from`                                                                | Cooldown elapsed; the next call is admitted as the half-open probe.                                  |
-| `circuit.closed`    | info  | `open_ms`                                                             | A probe succeeded and the breaker recovered. `open_ms` is trip→recovery wall-clock (MTTR).           |
-| `circuit.skipped`   | warn  | `open_ms`, `skips_since_opened`                                       | A request was short-circuited while open. `skips_since_opened` resets on each trip.                  |
-| `circuit.failure`   | warn  | `consecutive_failures`, `max_consecutive_failures`, `latency_tripped` | A failure recorded but the breaker did not trip.                                                     |
+| Event               | Level | Fields                                                                | Meaning                                                                                                                              |
+| ------------------- | ----- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `circuit.opened`    | warn  | `from`, `consecutive_failures`, `latency_tripped`                     | Breaker tripped to open. `latency_tripped:true` is a slow-call trip; `false` is a thrown-error trip, which includes triage timeouts. |
+| `circuit.half_open` | info  | `from`                                                                | Cooldown elapsed; the next call is admitted as the half-open probe.                                                                  |
+| `circuit.closed`    | info  | `open_ms`                                                             | A probe succeeded and the breaker recovered. `open_ms` is trip→recovery wall-clock (MTTR).                                           |
+| `circuit.skipped`   | warn  | `open_ms`, `skips_since_opened`                                       | A request was short-circuited while open. `skips_since_opened` resets on each trip.                                                  |
+| `circuit.failure`   | warn  | `consecutive_failures`, `max_consecutive_failures`, `latency_tripped` | A failure recorded but the breaker did not trip.                                                                                     |
 
 ## Discussion digest log fields
 
@@ -592,7 +592,7 @@ Call them from an internal admin endpoint, a scheduled job, or `bun repl`.
 - **Socket spin (issue #264).** Any `event:"socket.close_wait.spin_suspected"` is the EPOLLRDHUP-storm signature, persistent CLOSE_WAIT plus a pinned core. Page on it; a `socket.close_wait.self_heal_exit` (or a pod restart with `exitCode=75`) means the watchdog bounded the burn for you, but the root cause is still unfixed.
 - **OOM / crash loops.** Standard infra alerts. Durable idempotency means a restart will not replay a processed event.
 - **Ship terminal-blocker rate.** A spike in `ship.intent.transition` events with `to_status:human_took_over` and `terminal_blocker_category:flake-cap` points at PR-flake regressions, not bot misbehaviour.
-- **Circuit breaker trips.** Alert on `event:"circuit.failure" AND consecutive_failures >= 3` for a pre-trip head start; facet `circuit.opened` by `latency_tripped` (`true` ⇒ raise timeouts, `false` ⇒ page on-call); chart `open_ms` from `circuit.closed` for MTTR.
+- **Circuit breaker trips.** Alert on `event:"circuit.failure" AND consecutive_failures >= 3` for a pre-trip head start; facet the `triage LLM call failed; falling back` line by `reason` (`timeout` ⇒ raise `TRIAGE_TIMEOUT_MS`, `llm-error` ⇒ page on-call); chart `open_ms` from `circuit.closed` for MTTR.
 - **Model JSON-quality regression.** A rising `count(event="structured_output.parsed" AND strategy="tolerant") / count(event="structured_output.parsed") by site`, or any `event:"digest.failed" AND reason:"parse-error"`, signals the model is drifting from the strict JSON contract.
 - **Digest trust-boundary drops.** `event:"digest.completed" AND directives_dropped > 0` is the signature of a prompt-injection or model regression the owner-directive boundary caught; steady state is zero.
 - **GitHub API latency.** A `github.api.slow` rate above baseline (or a `duration_ms` p99 regression) tells you the bottleneck is GitHub-side, not the daemon.
