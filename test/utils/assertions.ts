@@ -1,8 +1,8 @@
 /**
  * Test assertion helpers.
  *
- * Why this file exists: `expect(x).rejects.toThrow(...)` does not say what was
- * thrown when the rejection is not an `Error`. `expectToReject` names the actual type.
+ * Why this file exists: `expect(x).rejects.toThrow(...)` also passes when the
+ * rejection is not an `Error` but its text matches. `expectToReject` requires an `Error`.
  */
 
 import { expect } from "bun:test";
