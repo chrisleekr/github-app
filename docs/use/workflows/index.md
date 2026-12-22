@@ -38,6 +38,8 @@ The five structured workflows (`triage`, `plan`, `implement`, `review`, `resolve
 - **PR review-thread comments count.** On a PR, inline review comments and review summary bodies feed the digest too, with their `path:line` anchors preserved.
 - **No comment-count limit.** A large thread is summarised via map-reduce; no comment is dropped. The step is fail-open: any LLM or fetch error falls back to body-only / raw-comment context.
 
+`DISCUSSION_DIGEST_MODEL` picks the digest model, `sonnet-5-6` by default.
+
 Re-running a workflow also **removes that workflow's previous tracking comment** before posting the new one, so the thread does not pile up stale bot output.
 
 ## Trigger-comment intent classifier

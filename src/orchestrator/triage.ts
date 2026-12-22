@@ -148,7 +148,8 @@ Tools (PR events only, absent on issues):
  */
 const breaker = new CircuitBreaker({
   maxConsecutiveFailures: 5,
-  latencyTripMs: 10_000,
+  // An answer that beats the call timeout is usable, so do not discard it as slow.
+  latencyTripMs: config.triageTimeoutMs,
   cooldownMs: 60_000,
   onStateChange: (from, to, reason) => {
     logger.warn({ from, to, reason }, "triage circuit breaker transition");

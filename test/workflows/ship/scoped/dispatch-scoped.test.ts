@@ -125,6 +125,6 @@ describe("buildCallLlm output budget", () => {
     // chat-thread runs tool-less on issue surfaces and whenever the tools flag
     // is off. 800 truncated the structured answer into a parse failure, and
     // this rail now also absorbs the classifier's outage fallback.
-    expect(mockCreate.mock.calls[0]?.[0]?.maxTokens).toBe(1500);
+    expect(mockCreate.mock.calls[0]?.[0]?.maxTokens).toBe(4_096);
   });
 });

@@ -149,6 +149,22 @@ describe("parseAnthropicRichResponse", () => {
     expect(r.text).toBe("done");
   });
 
+  it("keeps redacted thinking blocks in order and excludes them from text", () => {
+    const r = parseAnthropicRichResponse({
+      content: [
+        { type: "thinking", thinking: "", signature: "sig1" },
+        { type: "redacted_thinking", data: "enc1" },
+        { type: "tool_use", id: "t1", name: "echo", input: {} },
+      ],
+      model: "m",
+      usage: { input_tokens: 1, output_tokens: 2 },
+      stop_reason: "tool_use",
+    });
+    expect(r.content.map((b) => b.type)).toEqual(["thinking", "redacted_thinking", "tool_use"]);
+    expect(r.content[1]).toEqual({ type: "redacted_thinking", data: "enc1" });
+    expect(r.text).toBe("");
+  });
+
   it("normalises unknown stop_reason to 'unknown'", () => {
     const r = parseAnthropicRichResponse({
       content: [{ type: "text", text: "" }],

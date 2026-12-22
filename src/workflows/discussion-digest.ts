@@ -104,14 +104,14 @@ export type DigestResult =
  * conservative so the prompt + the model's own output stay comfortable.
  */
 const SINGLE_PASS_TOKEN_BUDGET = 120_000;
-/** Input estimate above which map-reduce kicks in (leaves room for scaffold + output). */
+/** Input estimate above which map-reduce kicks in. The gap leaves slack for the scaffold. */
 const SINGLE_PASS_INPUT_BUDGET = SINGLE_PASS_TOKEN_BUDGET - 12_000;
 /** chars/4 token estimate, no tokenizer dependency. */
 const CHARS_PER_TOKEN = 4;
 /** A single comment past this is middle-truncated with a visible marker. */
 const MAX_SINGLE_COMMENT_CHARS = 32_000;
-/** Generous output cap so a 50-directive digest is never truncated. */
-const DIGEST_MAX_TOKENS = 8_192;
+/** Covers thinking plus the output. A digest near the schema limits can still be cut off. */
+const DIGEST_MAX_TOKENS = 16_000;
 /** Chars reserved per chunk for title/body/scaffold when packing. */
 const CHUNK_SCAFFOLD_CHARS = 8_000;
 

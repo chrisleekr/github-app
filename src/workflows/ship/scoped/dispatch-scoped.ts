@@ -47,14 +47,14 @@ export interface ScopedCommandDeps {
 }
 
 /**
- * Output budget for a scoped turn. A tool-calling turn must cover the tool_use
- * blocks AND the structured JSON answer that follows them; a budget sized for
+ * Output budget for a scoped turn. A tool-calling turn must cover thinking, the
+ * tool_use blocks AND the structured JSON answer that follows them; a budget sized for
  * the answer alone starves the loop and yields empty text. The single-turn
  * branch shares it because the answer is the same structured JSON, and this
  * rail now absorbs the classifier's outage fallback and every sub-threshold
- * downgrade. 800 was what the retired dispatcher path raised to 1500.
+ * downgrade.
  */
-const SCOPED_MAX_TOKENS = 1500;
+const SCOPED_MAX_TOKENS = 4_096;
 
 /**
  * Build the LLM-call adapter the scoped handlers expect. Reuses the

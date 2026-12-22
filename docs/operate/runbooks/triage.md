@@ -33,23 +33,23 @@ All emitted as `triage_fallback_reason` in pino logs.
 
 ## Cost implications
 
-Every event attempts triage. When `TRIAGE_ENABLED=false` or the breaker is open the call short-circuits **before** hitting Haiku, so those paths are free. When the call proceeds, one Haiku invocation is the dominant marginal cost on a busy install.
+Every event attempts triage. When `TRIAGE_ENABLED=false` or the breaker is open the call short-circuits **before** calling the model, so those paths are free. When the call proceeds, one `TRIAGE_MODEL` call is the dominant marginal cost on a busy install.
 
 Mitigations:
 
 - `TRIAGE_CONFIDENCE_THRESHOLD` defaults to `1.0` (strictest). Lower toward `0.8`–`0.9` to accept more heavy verdicts; raising above `1.0` is unsupported and gates out every response. The compute cost is unchanged either way: the knob only controls whether the result routes an ephemeral spawn.
 - Flip `TRIAGE_ENABLED=false` during a provider incident to suppress spend without redeploying.
-- Keep `TRIAGE_MAX_TOKENS` low (the response schema is ~40 tokens).
+- Lower `TRIAGE_MAX_TOKENS` only with `haiku-5-5`. The response schema is ~40 tokens, but Sonnet 5.6 thinking counts toward the cap.
 
 ## Tuning knobs
 
 | Variable                      | Default      | When to change                                          |
 | ----------------------------- | ------------ | ------------------------------------------------------- |
 | `TRIAGE_ENABLED`              | `true`       | Incident kill-switch.                                   |
-| `TRIAGE_MODEL`                | `sonnet-5-5` | Try `haiku-5-5` for lower latency.                      |
+| `TRIAGE_MODEL`                | `sonnet-5-6` | Try `haiku-5-5` for lower latency.                      |
 | `TRIAGE_CONFIDENCE_THRESHOLD` | `1.0`        | Relax to `0.8`–`0.9` once the classifier is calibrated. |
-| `TRIAGE_MAX_TOKENS`           | `256`        | Only raise if rationale is being truncated.             |
-| `TRIAGE_TIMEOUT_MS`           | `5000`       | Raise if provider latency is consistently > 5 s.        |
+| `TRIAGE_MAX_TOKENS`           | `4096`       | Raise if the JSON is being truncated.                   |
+| `TRIAGE_TIMEOUT_MS`           | `20000`      | Raise if provider latency is consistently > 20 s.       |
 
 Full schema: [`../configuration.md`](../configuration.md#triage).
 

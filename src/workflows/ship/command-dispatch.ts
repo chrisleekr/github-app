@@ -423,8 +423,8 @@ export async function dispatchCommentSurface(input: {
         model: modelId,
         system: params.systemPrompt,
         messages: [{ role: "user", content: params.userPrompt }],
-        // Was a hardcoded 256, identical to this default. Named so an operator
-        // can widen the classifier budget without a code change.
+        // Configurable so an operator can widen the classifier budget without a
+        // code change.
         maxTokens: config.triageMaxTokens,
       });
       return res.text;

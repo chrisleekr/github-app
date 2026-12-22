@@ -199,7 +199,7 @@ const configSchema = z
 
     // Model override, required when provider=bedrock (Bedrock uses different model ID format),
     // optional input for anthropic. The schema-level .transform below defaults the
-    // anthropic path to "claude-opus-5", so the inferred Config.model is `string`
+    // anthropic path to "claude-opus-5-6", so the inferred Config.model is `string`
     // (not `string | undefined`), consumers do not need to handle the undefined case.
     model: z.string().min(1).optional(),
 
@@ -636,26 +636,25 @@ const configSchema = z
 
     // Model ID for the single-turn triage call via src/ai/llm-client.ts. Affects
     // triage latency/cost only, does NOT change the main agent's model.
-    triageModel: z.string().default("sonnet-5-5"),
+    triageModel: z.string().default("sonnet-5-6"),
 
     // Model ID for the discussion-digest LLM call (src/workflows/discussion-digest.ts).
     // The digest distills the issue/PR comment thread into a guidance summary the
     // structured workflows consume. Sonnet by default: low-hallucination extraction
     // and the reduce-merge precedence logic need the reasoning headroom.
-    digestModel: z.string().default("sonnet-5-5"),
+    digestModel: z.string().default("sonnet-5-6"),
 
     // Strict (1.0) on day 1 so only perfectly confident triage decisions are
     // accepted; below threshold, the scaler falls back to persistent-daemon routing.
     triageConfidenceThreshold: z.coerce.number().min(0).max(1).default(1.0),
 
-    // Cap on the triage JSON response. The response schema is small (~60 tokens),
-    // so values much above 100 are waste and only risk letting a malformed
-    // response chew budget.
-    triageMaxTokens: z.coerce.number().int().positive().default(256),
+    // Thinking counts toward this cap and Sonnet 5.6 cannot turn it off, so leave
+    // room for it on top of the small JSON response (~60 tokens).
+    triageMaxTokens: z.coerce.number().int().positive().default(4_096),
 
     // Hard cap per triage LLM call. Beyond this, the call is treated as a
     // failure and the circuit breaker's consecutive-failure counter increments.
-    triageTimeoutMs: z.coerce.number().int().positive().default(5_000),
+    triageTimeoutMs: z.coerce.number().int().positive().default(20_000),
 
     // Kill-switch for triage's tool-call path (issue #117). When false, triage
     // stays single-turn even on PR events with octokit available: the model
@@ -892,13 +891,13 @@ const configSchema = z
   //   - provider=bedrock guarantees data.model is defined
   //     (validateProviderCredentials errors otherwise)
   //   - provider=anthropic falls through with data.model possibly undefined
-  // We default the anthropic branch to Opus 5 here. Doing it in .transform
+  // We default the anthropic branch to Opus 5.6 here. Doing it in .transform
   // narrows the inferred Config type: `model` becomes `string`, not
   // `string | undefined`, so downstream code drops the defensive `?.` / `??`.
   // Override via CLAUDE_MODEL when cost-sensitive.
   .transform((data) => ({
     ...data,
-    model: data.model ?? "claude-opus-5",
+    model: data.model ?? "claude-opus-5-6",
   }));
 
 /**
