@@ -2113,9 +2113,9 @@
 </tr>
 <tr>
 <td><code>CLAUDE_MODEL</code></td>
-<td><code>claude-opus-5</code> (anthropic); <em>none</em> (bedrock)</td>
+<td><code>claude-opus-5-6</code> (anthropic); <em>none</em> (bedrock)</td>
 <td>Bedrock</td>
-<td>Bedrock requires an explicit Bedrock model ID.</td>
+<td>Bedrock requires an explicit Bedrock model ID. Claude Opus 5.6 needs <a href="https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements">30-day data retention</a>: if your organization uses zero data retention and is not approved for it, requests return a 400, so set <code>claude-opus-5</code>.</td>
 </tr>
 <tr>
 <td><code>ANTHROPIC_API_KEY</code></td>
@@ -2637,7 +2637,7 @@
 </tr>
 <tr>
 <td><code>TRIAGE_MODEL</code></td>
-<td><code>sonnet-5-5</code></td>
+<td><code>sonnet-5-6</code></td>
 <td>Alias resolved at runtime.</td>
 </tr>
 <tr>
@@ -2647,12 +2647,12 @@
 </tr>
 <tr>
 <td><code>TRIAGE_MAX_TOKENS</code></td>
-<td><code>256</code></td>
-<td>Cap on the JSON response. Above ~100 is wasted budget.</td>
+<td><code>4096</code></td>
+<td>Cap on thinking plus the JSON response. Sonnet 5.6 always thinks, so a low cap can cut off the JSON.</td>
 </tr>
 <tr>
 <td><code>TRIAGE_TIMEOUT_MS</code></td>
-<td><code>5000</code></td>
+<td><code>20000</code></td>
 <td>Per-call wall clock. Beyond this, the circuit-breaker counter increments.</td>
 </tr>
 <tr>
@@ -2674,8 +2674,8 @@
 <tbody>
 <tr>
 <td><code>DISCUSSION_DIGEST_MODEL</code></td>
-<td><code>sonnet-5-5</code></td>
-<td>Alias resolved at runtime. Model for the LLM that distills an issue/PR comment thread into maintainer guidance (see below).</td>
+<td><code>sonnet-5-6</code></td>
+<td>Alias resolved at runtime. Model for the LLM that distills an issue/PR comment thread into maintainer guidance (see below). Not forwarded to isolated runner Pods, which use the default.</td>
 </tr>
 </tbody>
 </table>
@@ -2982,7 +2982,7 @@ before committing:</p>
    no schema change needed.</li>
 </ol>
 <h2 id="prompt-cache-layout">Prompt cache layout<a class="headerlink" href="#prompt-cache-layout" title="Permanent link">&para;</a></h2>
-<p>Selects the system/user prompt split the agent executor passes to the Claude Agent SDK. See <code>src/config.ts:763#promptCacheLayout</code> for the Zod definition and <code>src/core/executor.ts:271#useCacheableLayout</code> for the runtime guard.</p>
+<p>Selects the system/user prompt split the agent executor passes to the Claude Agent SDK. See <code>src/config.ts:762#promptCacheLayout</code> for the Zod definition and <code>src/core/executor.ts:271#useCacheableLayout</code> for the runtime guard.</p>
 <table>
 <thead>
 <tr>
@@ -3057,7 +3057,7 @@ before committing:</p>
 <tr>
 <td><code>LLM_OUTPUT_SCANNER_MODEL</code></td>
 <td><code>haiku-5-5</code></td>
-<td>Operator-friendly alias resolved by <code>src/ai/llm-client.ts MODEL_MAP</code> (<code>sonnet-5-5</code>, <code>haiku-5-5</code>). On Bedrock the 5.5 models may need model access enabled in your account; legacy ARN-versioned Bedrock models are not supported by this client. A Sonnet alias detects more encoded or obfuscated variants; raise the timeout alongside it, because the isolated-runner boundary treats a slow scan as a rejection.</td>
+<td>Operator-friendly alias resolved by <code>src/ai/llm-client.ts MODEL_MAP</code> (<code>sonnet-5-6</code>, <code>sonnet-5-5</code>, <code>haiku-5-5</code>). On Bedrock the 5.5 and 5.6 models may need model access enabled in your account; legacy ARN-versioned Bedrock models are not supported by this client. A Sonnet alias detects more encoded or obfuscated variants; raise the timeout alongside it, because the isolated-runner boundary treats a slow scan as a rejection. Prefer <code>sonnet-5-5</code> over <code>sonnet-5-6</code> here: Sonnet 5.6 always thinks, which can use up the scanner's 512-token detect cap. The same can happen when it redacts a short GitHub comment, and that comment is then checked by the regex patterns only.</td>
 </tr>
 <tr>
 <td><code>LLM_OUTPUT_SCANNER_TIMEOUT_MS</code></td>

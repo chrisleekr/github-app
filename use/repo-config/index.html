@@ -2181,8 +2181,8 @@ runs, and nothing in the file can widen what the server already permits. See
 </span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="c1"># AGENT_MAX_TURNS falling back to DEFAULT_MAXTURNS); the config can lower a</span>
 </span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="c1"># ceiling, never raise one.</span>
 </span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="nt">defaults</span><span class="p">:</span>
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">  </span><span class="c1"># Omit to inherit the server default (CLAUDE_MODEL, else claude-opus-5).</span>
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">  </span><span class="nt">model</span><span class="p">:</span><span class="w"> </span><span class="s">"claude-opus-5"</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">  </span><span class="c1"># Omit to inherit the server default (CLAUDE_MODEL, else claude-opus-5-6).</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">  </span><span class="nt">model</span><span class="p">:</span><span class="w"> </span><span class="s">"claude-opus-5-6"</span>
 </span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">  </span><span class="nt">max_turns</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">120</span>
 </span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">  </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">45m</span>
 </span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">  </span><span class="c1"># Additive only. Appended to the tools the workflow already needs, never a</span>
@@ -2206,7 +2206,7 @@ runs, and nothing in the file can widen what the server already permits. See
 </span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a><span class="w">    </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60m</span>
 </span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a><span class="w">  </span><span class="nt">review</span><span class="p">:</span>
 </span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a><span class="w">    </span><span class="nt">model</span><span class="p">:</span><span class="w"> </span><span class="s">"claude-opus-5"</span>
+</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a><span class="w">    </span><span class="nt">model</span><span class="p">:</span><span class="w"> </span><span class="s">"claude-opus-5-6"</span>
 </span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a><span class="w">    </span><span class="c1"># Hides changed files matching any of these globs from the reviewer. Every entry is an exclusion; no leading "!"</span>
 </span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a><span class="w">    </span><span class="c1"># needed. picomatch, dot: true. Keep this to genuinely generated or</span>
 </span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a><span class="w">    </span><span class="c1"># vendored output. Docs are NOT filtered: prose drifting from the code is</span>
@@ -2375,7 +2375,7 @@ repo excluded cannot kill someone else's in-flight run.</p>
 <td><code>model</code></td>
 <td>string</td>
 <td>server</td>
-<td>Model ID for this repo's runs. Falls back to <code>CLAUDE_MODEL</code>, else <code>claude-opus-5</code>. Max 128 chars. Not clamped, see below.</td>
+<td>Model ID for this repo's runs. Falls back to <code>CLAUDE_MODEL</code>, else <code>claude-opus-5-6</code>. Max 128 chars. Not clamped, see below.</td>
 </tr>
 <tr>
 <td><code>max_turns</code></td>
@@ -2583,7 +2583,7 @@ drafts reviewed.</p>
 </span></code></pre></div>
 <ul>
 <li><code>model</code>: the workflow entry wins over <code>defaults</code>, which wins over
-  <code>CLAUDE_MODEL</code>, which falls back to <code>claude-opus-5</code>.</li>
+  <code>CLAUDE_MODEL</code>, which falls back to <code>claude-opus-5-6</code>.</li>
 <li><code>max_turns</code>: <code>min(resolved value, AGENT_MAX_TURNS ?? DEFAULT_MAXTURNS)</code>. One
   ceiling, picked the same way the runtime picks it: <code>AGENT_MAX_TURNS</code> overrides
   <code>DEFAULT_MAXTURNS</code> when both are set, so clamping against both would enforce a

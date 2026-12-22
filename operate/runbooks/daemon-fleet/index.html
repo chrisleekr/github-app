@@ -2133,7 +2133,7 @@
 <h3 id="scale-up-rule">Scale-up rule<a class="headerlink" href="#scale-up-rule" title="Permanent link">&para;</a></h3>
 <p>On every event the orchestrator evaluates:</p>
 <ol>
-<li><strong>Triage.</strong> A single-turn Haiku call returns <code>{heavy, confidence, rationale}</code>. <code>heavy=true</code> is one trigger.</li>
+<li><strong>Triage.</strong> A single-turn <code>TRIAGE_MODEL</code> call returns <code>{heavy, confidence, rationale}</code>. <code>heavy=true</code> is one trigger.</li>
 <li><strong>Overflow.</strong> If <code>queue_length ≥ EPHEMERAL_DAEMON_SPAWN_QUEUE_THRESHOLD</code> <strong>and</strong> the persistent pool has zero free slots, that's the other trigger.</li>
 <li><strong>Cooldown.</strong> Spawns are rate-limited by <code>EPHEMERAL_DAEMON_SPAWN_COOLDOWN_MS</code>. During cooldown, heavy/overflow signals <strong>don't</strong> spawn: the job falls back to <code>persistent-daemon</code> and waits.</li>
 <li><strong>Spawn.</strong> When both a trigger fires and cooldown has elapsed, the orchestrator creates a bare Pod via the K8s API. A K8s API failure yields <code>dispatch_reason=ephemeral-spawn-failed</code> and the job is rejected with a tracking-comment infra error.</li>

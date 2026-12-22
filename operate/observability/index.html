@@ -3470,7 +3470,7 @@ daemon executor.</p>
 <td><code>circuit.opened</code></td>
 <td>warn</td>
 <td><code>from</code>, <code>consecutive_failures</code>, <code>latency_tripped</code></td>
-<td>Breaker tripped to open. <code>latency_tripped:true</code> is a slow-call trip; <code>false</code> is a thrown-error trip.</td>
+<td>Breaker tripped to open. <code>latency_tripped:true</code> is a slow-call trip; <code>false</code> is a thrown-error trip, which includes triage timeouts.</td>
 </tr>
 <tr>
 <td><code>circuit.half_open</code></td>
@@ -4087,7 +4087,7 @@ daemon executor.</p>
 <li><strong>Socket spin (issue #264).</strong> Any <code>event:"socket.close_wait.spin_suspected"</code> is the EPOLLRDHUP-storm signature, persistent CLOSE_WAIT plus a pinned core. Page on it; a <code>socket.close_wait.self_heal_exit</code> (or a pod restart with <code>exitCode=75</code>) means the watchdog bounded the burn for you, but the root cause is still unfixed.</li>
 <li><strong>OOM / crash loops.</strong> Standard infra alerts. Durable idempotency means a restart will not replay a processed event.</li>
 <li><strong>Ship terminal-blocker rate.</strong> A spike in <code>ship.intent.transition</code> events with <code>to_status:human_took_over</code> and <code>terminal_blocker_category:flake-cap</code> points at PR-flake regressions, not bot misbehaviour.</li>
-<li><strong>Circuit breaker trips.</strong> Alert on <code>event:"circuit.failure" AND consecutive_failures &gt;= 3</code> for a pre-trip head start; facet <code>circuit.opened</code> by <code>latency_tripped</code> (<code>true</code> ⇒ raise timeouts, <code>false</code> ⇒ page on-call); chart <code>open_ms</code> from <code>circuit.closed</code> for MTTR.</li>
+<li><strong>Circuit breaker trips.</strong> Alert on <code>event:"circuit.failure" AND consecutive_failures &gt;= 3</code> for a pre-trip head start; facet the <code>triage LLM call failed; falling back</code> line by <code>reason</code> (<code>timeout</code> ⇒ raise <code>TRIAGE_TIMEOUT_MS</code>, <code>llm-error</code> ⇒ page on-call); chart <code>open_ms</code> from <code>circuit.closed</code> for MTTR.</li>
 <li><strong>Model JSON-quality regression.</strong> A rising <code>count(event="structured_output.parsed" AND strategy="tolerant") / count(event="structured_output.parsed") by site</code>, or any <code>event:"digest.failed" AND reason:"parse-error"</code>, signals the model is drifting from the strict JSON contract.</li>
 <li><strong>Digest trust-boundary drops.</strong> <code>event:"digest.completed" AND directives_dropped &gt; 0</code> is the signature of a prompt-injection or model regression the owner-directive boundary caught; steady state is zero.</li>
 <li><strong>GitHub API latency.</strong> A <code>github.api.slow</code> rate above baseline (or a <code>duration_ms</code> p99 regression) tells you the bottleneck is GitHub-side, not the daemon.</li>

@@ -2147,7 +2147,7 @@
 <h3 id="scale-up-model">Scale-up model<a class="headerlink" href="#scale-up-model" title="Permanent link">&para;</a></h3>
 <p>The fleet is two-tiered, see <a href="../../operate/runbooks/daemon-fleet/"><code>../operate/runbooks/daemon-fleet.md</code></a> for the operational view. The decision rule:</p>
 <ol>
-<li><strong>Triage.</strong> Single-turn Haiku call returns <code>{heavy, confidence, rationale}</code>. <code>heavy=true</code> is one trigger.</li>
+<li><strong>Triage.</strong> A single-turn <code>TRIAGE_MODEL</code> call returns <code>{heavy, confidence, rationale}</code>. <code>heavy=true</code> is one trigger.</li>
 <li><strong>Overflow.</strong> <code>queue_length ≥ EPHEMERAL_DAEMON_SPAWN_QUEUE_THRESHOLD</code> <strong>and</strong> persistent free slots = 0 is the other trigger.</li>
 <li><strong>Cooldown.</strong> Spawns are rate-limited by <code>EPHEMERAL_DAEMON_SPAWN_COOLDOWN_MS</code>. During cooldown, heavy/overflow signals do <strong>not</strong> spawn: the job falls back to <code>persistent-daemon</code> and waits.</li>
 <li><strong>Spawn.</strong> When both a trigger fires and cooldown has elapsed, the orchestrator calls the K8s API to create a bare Pod with <code>DAEMON_EPHEMERAL=true</code>. Only a true K8s API failure yields <code>ephemeral-spawn-failed</code>.</li>

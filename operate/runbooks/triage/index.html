@@ -1772,12 +1772,12 @@
 </tbody>
 </table>
 <h2 id="cost-implications">Cost implications<a class="headerlink" href="#cost-implications" title="Permanent link">&para;</a></h2>
-<p>Every event attempts triage. When <code>TRIAGE_ENABLED=false</code> or the breaker is open the call short-circuits <strong>before</strong> hitting Haiku, so those paths are free. When the call proceeds, one Haiku invocation is the dominant marginal cost on a busy install.</p>
+<p>Every event attempts triage. When <code>TRIAGE_ENABLED=false</code> or the breaker is open the call short-circuits <strong>before</strong> calling the model, so those paths are free. When the call proceeds, one <code>TRIAGE_MODEL</code> call is the dominant marginal cost on a busy install.</p>
 <p>Mitigations:</p>
 <ul>
 <li><code>TRIAGE_CONFIDENCE_THRESHOLD</code> defaults to <code>1.0</code> (strictest). Lower toward <code>0.8</code>–<code>0.9</code> to accept more heavy verdicts; raising above <code>1.0</code> is unsupported and gates out every response. The compute cost is unchanged either way: the knob only controls whether the result routes an ephemeral spawn.</li>
 <li>Flip <code>TRIAGE_ENABLED=false</code> during a provider incident to suppress spend without redeploying.</li>
-<li>Keep <code>TRIAGE_MAX_TOKENS</code> low (the response schema is ~40 tokens).</li>
+<li>Lower <code>TRIAGE_MAX_TOKENS</code> only with <code>haiku-5-5</code>. The response schema is ~40 tokens, but Sonnet 5.6 thinking counts toward the cap.</li>
 </ul>
 <h2 id="tuning-knobs">Tuning knobs<a class="headerlink" href="#tuning-knobs" title="Permanent link">&para;</a></h2>
 <table>
@@ -1796,7 +1796,7 @@
 </tr>
 <tr>
 <td><code>TRIAGE_MODEL</code></td>
-<td><code>sonnet-5-5</code></td>
+<td><code>sonnet-5-6</code></td>
 <td>Try <code>haiku-5-5</code> for lower latency.</td>
 </tr>
 <tr>
@@ -1806,13 +1806,13 @@
 </tr>
 <tr>
 <td><code>TRIAGE_MAX_TOKENS</code></td>
-<td><code>256</code></td>
-<td>Only raise if rationale is being truncated.</td>
+<td><code>4096</code></td>
+<td>Raise if the JSON is being truncated.</td>
 </tr>
 <tr>
 <td><code>TRIAGE_TIMEOUT_MS</code></td>
-<td><code>5000</code></td>
-<td>Raise if provider latency is consistently &gt; 5 s.</td>
+<td><code>20000</code></td>
+<td>Raise if provider latency is consistently &gt; 20 s.</td>
 </tr>
 </tbody>
 </table>
