@@ -164,9 +164,9 @@ The Pod also receives `ORCHESTRATOR_URL`, derived from `ORCHESTRATOR_PUBLIC_URL`
 
 ## Discussion digest
 
-| Variable                  | Default      | Notes                                                                                                                                                                                     |
-| ------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DISCUSSION_DIGEST_MODEL` | `sonnet-5-6` | Alias resolved at runtime. Model for the LLM that distills an issue/PR comment thread into maintainer guidance (see below). Not forwarded to isolated runner Pods, which use the default. |
+| Variable                  | Default      | Notes                                                                                                                                                                                                                                     |
+| ------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DISCUSSION_DIGEST_MODEL` | `sonnet-5-6` | Alias resolved at runtime. Model for the LLM that distills an issue/PR comment thread into maintainer guidance (see below). Set it on the orchestrator, which sends it to runners with each job, so the admission policy needs no change. |
 
 The discussion-digest step (`src/workflows/discussion-digest.ts`) runs before each
 structured workflow: it summarises the comment thread into a guidance digest the

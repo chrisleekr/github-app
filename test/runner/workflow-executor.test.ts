@@ -123,6 +123,7 @@ describe("workflow runner executor", () => {
         installationTokenExpiresAt: "2026-08-23T04:00:00Z",
         attemptDeadlineAt: "2026-08-23T04:10:00Z",
         maxTurns: 50,
+        digestModel: "digest-test",
         policy: { model: "claude-test" },
         priorPlanState: { plan: "Approved plan" },
         reviewLearnings: [
@@ -150,6 +151,7 @@ describe("workflow runner executor", () => {
 
     const context = handler.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(context["maxTurns"]).toBe(50);
+    expect(context["digestModel"]).toBe("digest-test");
     expect(context["policy"]).toEqual({ model: "claude-test" });
     expect(context["priorPlanState"]).toEqual({ plan: "Approved plan" });
     expect(context["reviewLearnings"]).toHaveLength(1);

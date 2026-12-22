@@ -55,6 +55,7 @@ export async function executeWorkflowRunnerJob(
     ...(job.repoMemory !== undefined ? { repoMemory: job.repoMemory } : {}),
     ...(job.policy !== undefined ? { policy: job.policy } : {}),
     ...(job.maxTurns !== undefined ? { maxTurns: job.maxTurns } : {}),
+    ...(job.digestModel !== undefined ? { digestModel: job.digestModel } : {}),
     ...(job.priorPlanState !== undefined ? { priorPlanState: job.priorPlanState } : {}),
     ...(job.shipStepRuns !== undefined ? { shipStepRuns: job.shipStepRuns } : {}),
     setState: async (state, humanMessage) => {

@@ -316,6 +316,7 @@ export async function prepareWorkflowRunnerPayload(
       attemptDeadlineAt: attempt.attemptDeadlineAt.toISOString(),
       ...(repoMemory.length > 0 ? { repoMemory } : {}),
       ...(maxTurns !== undefined ? { maxTurns } : {}),
+      digestModel: config.digestModel,
       ...(reviewLearnings.length > 0
         ? {
             reviewLearnings: reviewLearnings.map((learning) => ({

@@ -85,6 +85,7 @@ export const WorkflowRunnerPayloadSchema = z.object({
   attemptDeadlineAt: z.iso.datetime(),
   repoMemory: z.array(RepoMemoryEntrySchema).max(50).optional(),
   maxTurns: z.number().int().positive().optional(),
+  digestModel: z.string().optional(),
   reviewLearnings: z.array(ReviewLearningPayloadSchema).max(50).optional(),
   policy: AgentPolicySchema.optional(),
   workflowRun: WorkflowRunRefSchema,

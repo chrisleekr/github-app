@@ -73,6 +73,27 @@ describe("isOwnerAllowed", () => {
   });
 });
 
+describe("buildDiscussionDigest model", () => {
+  it.each([
+    ["the caller's model", "haiku-5-5", "claude-haiku-5-5"],
+    ["the config default when none is given", undefined, "claude-sonnet-5-6"],
+  ])("uses %s", async (_name, model, expected) => {
+    const { client, createMock } = buildStubClient(() => VALID_DIGEST);
+    await buildDiscussionDigest(
+      {
+        title: "t",
+        body: "b",
+        comments: [comment({ author: "alice", body: "Use the shared helper." })],
+        allowedOwners: ["alice"],
+        workflowName: "plan",
+        model,
+      },
+      { client },
+    );
+    expect(createMock.mock.calls[0]?.[0]).toMatchObject({ model: expected });
+  });
+});
+
 describe("buildDiscussionDigest fail-open", () => {
   it("returns no-comments and skips the LLM when there are no human comments", async () => {
     const { client, createMock } = buildStubClient(() => VALID_DIGEST);

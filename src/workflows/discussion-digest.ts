@@ -59,6 +59,8 @@ export interface DigestInput {
   allowedOwners: readonly string[] | undefined;
   /** Workflow that will consume the digest (hint for the summary). */
   workflowName: WorkflowName;
+  /** Model alias or ID. Falls back to `config.digestModel`. */
+  model?: string | undefined;
 }
 
 export interface DigestDeps {
@@ -420,7 +422,7 @@ export async function buildDiscussionDigest(
   const ownerAuthors = new Set(classified.filter((c) => c.cls === "owner").map((c) => c.author));
 
   const client = deps.client ?? getClient();
-  const model = resolveModelId(config.digestModel, client.provider);
+  const model = resolveModelId(input.model ?? config.digestModel, client.provider);
   const cc: CallContext = { client, model, log };
   const nonce = crypto.randomBytes(4).toString("hex");
 
@@ -580,6 +582,8 @@ export interface FetchDigestParams {
   readonly title: string;
   readonly body: string;
   readonly workflowName: WorkflowName;
+  /** Required so a new handler cannot forget to pass the orchestrator's model. */
+  readonly model: string | undefined;
   /** PR targets: also ingest inline review comments + review summary bodies. */
   readonly includeReviewComments: boolean;
   readonly log: Logger;
@@ -633,6 +637,7 @@ export async function fetchAndBuildDigest(params: FetchDigestParams): Promise<Di
     comments,
     allowedOwners: config.allowedOwners,
     workflowName: params.workflowName,
+    model: params.model,
   });
   // Single chokepoint for the terminal failure event: a propagated `ok: false`
   // for `llm-error` / `parse-error` is surfaced once here. `no-comments` is a
