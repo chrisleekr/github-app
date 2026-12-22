@@ -661,6 +661,17 @@ describe("configSchema: discussion-digest model", () => {
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.digestModel).toBe("haiku-5-5");
   });
+
+  it("uses the default when DISCUSSION_DIGEST_MODEL is blank", () => {
+    // A subprocess, because the env is read once when the module loads.
+    const script = `const { config } = await import("./src/config.ts");
+      process.stdout.write("digest=" + config.digestModel + ";");`;
+    const proc = Bun.spawnSync([process.execPath, "-e", script], {
+      cwd: `${import.meta.dir}/..`,
+      env: { ...process.env, DISCUSSION_DIGEST_MODEL: "" },
+    });
+    expect(proc.stdout.toString()).toContain("digest=sonnet-5-6;");
+  });
 });
 
 describe("configSchema: MAX_WALL_CLOCK_PER_SHIP_RUN duration parsing", () => {
