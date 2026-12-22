@@ -66,6 +66,7 @@ describe("WorkflowRunnerPayloadSchema", () => {
       envVars: { REPO_SECRET: "must-not-cross-boundary" },
       memory: [{ id: "memory-1", category: "env", content: "secret", pinned: false }],
       maxTurns: 20,
+      digestModel: "digest-test",
       reviewLearnings: [
         {
           id: "learning-1",
@@ -103,6 +104,7 @@ describe("WorkflowRunnerPayloadSchema", () => {
         },
       ],
       maxTurns: 20,
+      digestModel: "digest-test",
       reviewLearnings: [
         {
           id: "learning-1",

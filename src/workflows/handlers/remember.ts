@@ -54,6 +54,7 @@ export const handler: WorkflowHandler = async (ctx) => {
         title: titleAndBody.title,
         body: titleAndBody.body,
         workflowName: ctx.workflowName,
+        model: ctx.digestModel,
         // Include PR review comments only when the target is actually a PR;
         // on issues the includeReviewComments flag is a no-op but explicit
         // is clearer than implicit.

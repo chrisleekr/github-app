@@ -69,6 +69,7 @@ export const handler: WorkflowHandler = async (ctx) => {
         title: pr.title,
         body: pr.body ?? "",
         workflowName: ctx.workflowName,
+        model: ctx.digestModel,
         includeReviewComments: true,
         log,
       }),

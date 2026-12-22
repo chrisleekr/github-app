@@ -55,6 +55,7 @@ const getRepoMemory = mock(() =>
 const findLatestForTarget = mock(() => Promise.resolve(null));
 const findLatestSucceededForTarget = mock(() => Promise.resolve(null));
 const config = {
+  digestModel: "digest-test",
   appId: "test-app",
   privateKey: "test-key",
   githubPersonalAccessToken: undefined as string | undefined,
@@ -356,6 +357,7 @@ describe("workflow runner payload", () => {
     const payload = await prepareWorkflowRunnerPayload(attempt);
 
     expect(payload.maxTurns).toBe(25);
+    expect(payload.digestModel).toBe("digest-test");
     expect(payload.policy).toEqual({
       model: "claude-test",
       pathFilters: ["vendor/**"],

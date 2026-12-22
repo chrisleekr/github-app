@@ -1359,7 +1359,9 @@ function loadConfig(): Config {
       process.env["TRIAGE_TOOLS_ENABLED"],
     ),
     triageModel: process.env["TRIAGE_MODEL"],
-    digestModel: process.env["DISCUSSION_DIGEST_MODEL"],
+    // Runners receive this value, so a blank one would reach the provider as an
+    // empty model name and the digest would be skipped.
+    digestModel: blankToUndefined(process.env["DISCUSSION_DIGEST_MODEL"]),
     triageConfidenceThreshold: process.env["TRIAGE_CONFIDENCE_THRESHOLD"],
     triageMaxTokens: process.env["TRIAGE_MAX_TOKENS"],
     triageTimeoutMs: process.env["TRIAGE_TIMEOUT_MS"],

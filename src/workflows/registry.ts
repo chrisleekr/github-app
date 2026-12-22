@@ -78,6 +78,11 @@ export interface WorkflowRunContext {
    * rides the isolated runner payload as the single source of truth.
    */
   readonly maxTurns?: number;
+  /**
+   * The orchestrator's `DISCUSSION_DIGEST_MODEL`. Sent in the job payload because
+   * the runner admission policy rejects any Pod env var it does not list.
+   */
+  readonly digestModel?: string;
   /** Most recent succeeded plan, preloaded for the implement workflow. */
   readonly priorPlanState?: Readonly<PriorPlanState>;
   /** Latest row per ship step, preloaded so the runner never queries PostgreSQL. */
