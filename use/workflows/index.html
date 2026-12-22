@@ -1845,7 +1845,7 @@
 <li><strong>PR review-thread comments count.</strong> On a PR, inline review comments and review summary bodies feed the digest too, with their <code>path:line</code> anchors preserved.</li>
 <li><strong>No comment-count limit.</strong> A large thread is summarised via map-reduce; no comment is dropped. The step is fail-open: any LLM or fetch error falls back to body-only / raw-comment context.</li>
 </ul>
-<p>The digest model is <code>sonnet-5-6</code>. Runner Pods do not receive <code>DISCUSSION_DIGEST_MODEL</code>, so setting it on the orchestrator does not change the digest these workflows use.</p>
+<p><code>DISCUSSION_DIGEST_MODEL</code> on the orchestrator picks the digest model, <code>sonnet-5-6</code> by default. The orchestrator sends it to each runner with the job.</p>
 <p>Re-running a workflow also <strong>removes that workflow's previous tracking comment</strong> before posting the new one, so the thread does not pile up stale bot output.</p>
 <h2 id="trigger-comment-intent-classifier">Trigger-comment intent classifier<a class="headerlink" href="#trigger-comment-intent-classifier" title="Permanent link">&para;</a></h2>
 <p>A comment that mentions the trigger phrase is routed through <strong>one</strong> classifier,

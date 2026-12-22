@@ -2675,7 +2675,7 @@
 <tr>
 <td><code>DISCUSSION_DIGEST_MODEL</code></td>
 <td><code>sonnet-5-6</code></td>
-<td>Alias resolved at runtime. Model for the LLM that distills an issue/PR comment thread into maintainer guidance (see below). Not forwarded to isolated runner Pods, which use the default.</td>
+<td>Alias resolved at runtime. Model for the LLM that distills an issue/PR comment thread into maintainer guidance (see below). Set it on the orchestrator, which sends it to runners with each job, so the admission policy needs no change.</td>
 </tr>
 </tbody>
 </table>
