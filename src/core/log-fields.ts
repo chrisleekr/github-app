@@ -152,7 +152,7 @@ export const PipelineFailedLogSchema = z
   })
   .strict()
   .refine((v) => (v.failed_stage === undefined) === (v.failed_stage_delta_ms === undefined), {
-    message: "failed_stage and failed_stage_delta_ms must be present together",
+    error: "failed_stage and failed_stage_delta_ms must be present together",
   });
 
 export type PipelineFailedLog = z.infer<typeof PipelineFailedLogSchema>;

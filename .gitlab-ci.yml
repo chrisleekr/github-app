@@ -1,4 +1,4 @@
-image: oven/bun:1.4.5-alpine
+image: oven/bun:1.5.0-alpine
 
 stages:
   - prepare
@@ -125,9 +125,9 @@ admission-policy:
   # DinD runner, so never expose this job to branch-controlled pipelines.
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
-  image: oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
+  image: oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645
   services:
-    - name: docker:29-dind@sha256:4dda1d83098d4c558ba4699e172b396c85b8c1f93e2f7bd8ad58ab266d902b34
+    - name: docker:29-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
       alias: docker
   # Runner prerequisite: the executor must mount /certs/client into the build
   # container, `[runners.docker] volumes = ["/certs/client", "/cache"]`. GitLab
@@ -148,7 +148,7 @@ admission-policy:
       --volume /var/run/docker.sock:/var/run/docker.sock
       --volume "$CI_PROJECT_DIR:$CI_PROJECT_DIR"
       --workdir "$CI_PROJECT_DIR"
-      oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
+      oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645
       sh -ec 'apk add --no-cache bash ca-certificates coreutils curl docker-cli
       && bun run test:admission'
 

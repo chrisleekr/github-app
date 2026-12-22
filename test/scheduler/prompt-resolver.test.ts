@@ -53,7 +53,7 @@ function fakeOctokit(
 
 const ctxRepo = { owner: "acme", repo: "widgets" };
 
-/** Assert an async call rejects. (`expect().rejects` types as void here.) */
+/** Assert an async call rejects. */
 async function expectRejects(run: () => Promise<unknown>): Promise<void> {
   let threw = false;
   try {
